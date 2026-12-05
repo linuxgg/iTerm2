@@ -1217,6 +1217,7 @@
 		97F1983C7B049757330A9E3B /* iTermRightGutterPanelRegistry.m in Sources */ = {isa = PBXBuildFile; fileRef = 4FA57CDED6D07ADB36D49D4C /* iTermRightGutterPanelRegistry.m */; };
 		98063D9BFF61AB290BEE435C /* iTermCursorSlideAnimator.m in Sources */ = {isa = PBXBuildFile; fileRef = 479FDFE9C0F424FEC10526EC /* iTermCursorSlideAnimator.m */; };
 		9808B79D61869F03277E8033 /* iTermLayoutTransaction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79B2FA2A3C0CD6168ED88878 /* iTermLayoutTransaction.swift */; };
+		99164DD8F2DE82F1C3700312 /* iTermTabSubtitleEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E47C6A3DA1112293DDDD03 /* iTermTabSubtitleEditor.swift */; };
 		994A1991883084D12B7D277F /* MarkdownPortholeStyler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 146BBD0E10929F0430D5C814 /* MarkdownPortholeStyler.swift */; };
 		9A0CA7F82D9DB1934FC5BB8C /* ChatMentionPickerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D87E8EB4F6B647368CED6F0 /* ChatMentionPickerController.swift */; };
 		9C00B7F08A146564D3E23EB2 /* CompanionAgentActivityNotifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A2A4F72E8C0C105D051F037 /* CompanionAgentActivityNotifier.swift */; };
@@ -3893,6 +3894,7 @@
 		A6D3205729C492410088BBE1 /* nerd.itse in Resources */ = {isa = PBXBuildFile; fileRef = A6D3205629C492410088BBE1 /* nerd.itse */; };
 		A6D3205929C492410088BBE1 /* nerd.itse in Resources */ = {isa = PBXBuildFile; fileRef = A6D3205629C492410088BBE1 /* nerd.itse */; };
 		A6D3985E2BDACC1300C4C1AD /* SFSymbolsHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6D3985D2BDACC1300C4C1AD /* SFSymbolsHelpers.swift */; };
+		A6D419542895D99AA169CCBA /* iTermTreeTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0D6C29F1235E44BDC8CF4AF /* iTermTreeTabs.swift */; };
 		A6D420162E4D4A6800E8D3EF /* iTermBrowserView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6D420152E4D4A6700E8D3EF /* iTermBrowserView.swift */; };
 		A6D420712E4EA76E00E8D3EF /* layout-change-monitor.js in Resources */ = {isa = PBXBuildFile; fileRef = A6D4206F2E4EA76900E8D3EF /* layout-change-monitor.js */; };
 		A6D420722E4EA76E00E8D3EF /* layout-change-monitor.js in Resources */ = {isa = PBXBuildFile; fileRef = A6D4206F2E4EA76900E8D3EF /* layout-change-monitor.js */; };
@@ -8969,6 +8971,7 @@
 		B048AAFA78F22F2C8CB157F3 /* iTermWorkgroupPeerPort.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = iTermWorkgroupPeerPort.swift; sourceTree = "<group>"; };
 		B0D95B65712D77BDECDC87E1 /* iTermPasteQueuedHintView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = iTermPasteQueuedHintView.swift; sourceTree = "<group>"; };
 		B0DB8EA766824FC3889A32A7 /* mul */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; name = mul; path = mul.lproj/iTermStatusBarKnobCheckboxViewController.xcstrings; sourceTree = "<group>"; };
+		B0E47C6A3DA1112293DDDD03 /* iTermTabSubtitleEditor.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = iTermTabSubtitleEditor.swift; sourceTree = "<group>"; };
 		B15C714EF3CE4AB3BEBC1FC2 /* mul */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; name = mul; path = mul.lproj/iTermShellIntegrationWindowController.xcstrings; sourceTree = "<group>"; };
 		B15DB929A47296D3B8F7CBF9 /* iTermRightGutterPanel.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = iTermRightGutterPanel.h; sourceTree = "<group>"; };
 		B1D1CA9FEA656247ADC53ADF /* ChatSessionMentionAttachment.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChatSessionMentionAttachment.swift; sourceTree = "<group>"; };
@@ -9208,6 +9211,7 @@
 		EFF831B875F22773855E32DA /* MoveSessionBuiltInFunctions.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MoveSessionBuiltInFunctions.swift; sourceTree = "<group>"; };
 		F0C59C22641253239F1BF6BB /* ChatBlobCapture.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChatBlobCapture.swift; sourceTree = "<group>"; };
 		F0CF78DCB35283C048B0B54A /* CockpitWindowController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CockpitWindowController.swift; sourceTree = "<group>"; };
+		F0D6C29F1235E44BDC8CF4AF /* iTermTreeTabs.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = iTermTreeTabs.swift; sourceTree = "<group>"; };
 		F10731A1F54B9BF72FBAC682 /* Box.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Box.swift; sourceTree = "<group>"; };
 		F11BE1CE0F1EF4E86C53D1E0 /* AILiveAttachmentFixtures.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AILiveAttachmentFixtures.swift; sourceTree = "<group>"; };
 		F1BD72B3A14F9A4D85DB08DB /* PasswordArchiveController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PasswordArchiveController.swift; sourceTree = "<group>"; };
@@ -15456,6 +15460,8 @@
 				842E85C7646AD1CE30E147AD /* iTermTabGroupContiguity.swift */,
 				F4EF5664748E7D360CA86213 /* iTermTabGroupOrdering.swift */,
 				B20DCBB1EE6BF0CDB52AAA56 /* iTermTabGroupNesting.swift */,
+				F0D6C29F1235E44BDC8CF4AF /* iTermTreeTabs.swift */,
+				B0E47C6A3DA1112293DDDD03 /* iTermTabSubtitleEditor.swift */,
 			);
 			path = TabGroups;
 			sourceTree = "<group>";
@@ -20794,6 +20800,8 @@
 				DE99387F4738F705DB245E77 /* UILanguageCase.swift in Sources */,
 				A62305DD709AEA800869BF10 /* ClaudeCodeStatusOverlay.swift in Sources */,
 				7F21CC66F413DBE8E2306AF2 /* iTermTabGroupNesting.swift in Sources */,
+				A6D419542895D99AA169CCBA /* iTermTreeTabs.swift in Sources */,
+				99164DD8F2DE82F1C3700312 /* iTermTabSubtitleEditor.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

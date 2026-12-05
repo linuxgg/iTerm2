@@ -89,6 +89,7 @@ PSMTabBarControlOptionKey PSMTabBarControlOptionTextColor = @"PSMTabBarControlOp
 PSMTabBarControlOptionKey PSMTabBarControlOptionLightModeInactiveTabDarkness = @" PSMTabBarControlOptionLightModeInactiveTabDarkness";
 PSMTabBarControlOptionKey PSMTabBarControlOptionDarkModeInactiveTabDarkness = @" PSMTabBarControlOptionDarkModeInactiveTabDarkness";
 PSMTabBarControlOptionKey PSMTabBarControlOptionPUAFontProvider = @"PSMTabBarControlOptionPUAFontProvider";
+PSMTabBarControlOptionKey PSMTabBarControlOptionTreeStyle = @"PSMTabBarControlOptionTreeStyle";
 
 @interface PSMToolTip: NSObject
 @property (nonatomic, readonly) NSRect rect;
@@ -5008,6 +5009,20 @@ static CFAbsoluteTime gDragMoveFirstTime = 0;
 
     if (updated) {
         [self update: NO];
+    }
+}
+
+- (void)setTabTextColor:(NSColor *)aColor forTabViewItem:(NSTabViewItem *)tabViewItem {
+    BOOL updated = NO;
+    for (PSMTabBarCell *cell in _cells) {
+        const BOOL same = (cell.tabTextColor == aColor || [cell.tabTextColor isEqual:aColor]);
+        if ([cell representedObject] == tabViewItem && !same) {
+            updated = YES;
+            cell.tabTextColor = aColor;
+        }
+    }
+    if (updated) {
+        [self update:NO];
     }
 }
 

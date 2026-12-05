@@ -1,6 +1,19 @@
 Version TBD (unreleased; built off master)
 
 Major New Features:
+- Tabs can have a custom text color. Right-click a
+  tab and pick a color under Tab Text Color.
+- Tabs on the left or right can be shown as a
+  tree. Turn on “Show tabs on the left or right
+  as a tree?” in Settings > Advanced. Tab groups
+  become folder rows with a member count, tabs
+  are indented under their group, and each tab
+  shows the directory it started in on a second
+  line; double-click that line to edit it. Right-
+  click a tab and choose Tab Icon to give it a
+  custom icon. Right-click a group and choose
+  Member Tab Color or Member Text Color to set
+  default colors for the tabs in the group.
 - Grok is now a built-in AI provider. Pick it
   in Settings > General > AI and enter an xAI
   API key to chat with grok-4.7.

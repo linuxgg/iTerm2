@@ -441,6 +441,10 @@ backgroundColor:(nullable NSColor *)backgroundColor;
 // This comes from prefs and is kept up to date.
 @property(nonatomic, readonly) BOOL alertOnMarksinOffscreenSessions;
 @property(nonatomic, copy, nullable) NSColor *tabColor;
+// Custom color for the tab's title text, or nil to pick black or white
+// automatically from the tab's background. Setting it writes session-specific
+// profile values for every appearance variant, like the tab color.
+@property(nonatomic, copy, nullable) NSColor *tabTextColor;
 
 // Seconds (monotonic) since the rendered screen contents last changed, i.e.
 // since the last textViewDidFindDirtyRects. Used by the orchestrator's

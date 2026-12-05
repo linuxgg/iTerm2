@@ -895,6 +895,120 @@ class PSMTahoeTabStyle: NSObject, PSMTabStyle {
         return Self.groupNameCapsuleMargin + (textHeight + Self.groupNameCapsuleVPad * 2) + Self.groupBAreaWidth
     }
 
+    // MARK: - Tree style
+
+    // Tree style (a vertical bar only): each group is a folder row with a
+    // disclosure chevron and member count, and rows are indented by depth.
+    @objc var treeMode: Bool {
+        guard orientation == .verticalOrientation, let tabBar else {
+            return false
+        }
+        let value = tabBar.delegate?.tabView?(tabBar, valueOfOption: PSMTabBarControlOptionKey.treeStyle) as? NSNumber
+        return value?.boolValue ?? false
+    }
+
+    private static let treeLeadingPadding: CGFloat = 8
+
+    private static func tinted(_ image: NSImage, color: NSColor) -> NSImage {
+        return NSImage(size: image.size, flipped: false) { bounds in
+            image.draw(in: bounds)
+            color.set()
+            bounds.fill(using: .sourceAtop)
+            return true
+        }
+    }
+
+    private func drawTreeGroupHeaders(forTabBar bar: PSMTabBarControl) {
+        let cells = (bar.cells() as? [PSMTabBarCell]) ?? []
+        bar.enumerateTabGroupRuns(rectForCell: { [weak self] cell in
+            self?.backgroundRect(for: cell.frame) ?? cell.frame
+        }, block: { chip, _, _, gid in
+            let count = cells.filter { !$0.isTabGroupChip && $0.is(inTabGroup: gid) }.count
+            self.drawTreeGroupHeader(chip: chip, groupID: gid, memberCount: count,
+                                     collapsed: false, isDropTarget: false, bar: bar)
+        })
+        let dropTargetGID = bar.collapsedTabGroupDropTargetIdentifier()
+        bar.enumerateCollapsedTabGroupChips { chip, memberCount, gid in
+            self.drawTreeGroupHeader(chip: chip, groupID: gid, memberCount: memberCount,
+                                     collapsed: true, isDropTarget: gid == dropTargetGID, bar: bar)
+        }
+    }
+
+    // One group row: chevron, folder in the group color, name, and (count).
+    private func drawTreeGroupHeader(chip: PSMTabBarCell,
+                                     groupID: String,
+                                     memberCount: Int,
+                                     collapsed: Bool,
+                                     isDropTarget: Bool,
+                                     bar: PSMTabBarControl) {
+        let (groupColor, _, name) = tabGroupChrome(forGroupID: groupID, bar: bar)
+        let rect = backgroundRect(for: chip.frame)
+        guard rect.width > 0, rect.height > 0 else {
+            return
+        }
+        if isDropTarget {
+            let ring = NSBezierPath(roundedRect: rect.insetBy(dx: 1, dy: 1), xRadius: 6, yRadius: 6)
+            ring.lineWidth = 2
+            NSColor.controlAccentColor.setStroke()
+            ring.stroke()
+        }
+        let textColor = windowIsMainAndAppIsActive ? NSColor.labelColor : NSColor.secondaryLabelColor
+        var x = rect.minX + Self.treeLeadingPadding + iTermTreeTabs.indent(for: chip)
+        let midY = rect.midY
+
+        // Disclosure chevron. The control is flipped, so y grows downward.
+        let chevronWidth: CGFloat = 10
+        let cx = x + chevronWidth / 2
+        let half: CGFloat = 3.5
+        let chevron = NSBezierPath()
+        if collapsed {
+            chevron.move(to: NSPoint(x: cx - half / 2, y: midY - half))
+            chevron.line(to: NSPoint(x: cx + half / 2, y: midY))
+            chevron.line(to: NSPoint(x: cx - half / 2, y: midY + half))
+        } else {
+            chevron.move(to: NSPoint(x: cx - half, y: midY - half / 2))
+            chevron.line(to: NSPoint(x: cx, y: midY + half / 2))
+            chevron.line(to: NSPoint(x: cx + half, y: midY - half / 2))
+        }
+        chevron.lineWidth = 1.5
+        chevron.lineCapStyle = .round
+        chevron.lineJoinStyle = .round
+        NSColor.secondaryLabelColor.setStroke()
+        chevron.stroke()
+        x += chevronWidth + 4
+
+        // Folder in the group's color.
+        let iconSize = kPSMTabBarIconWidth
+        if let folder = NSImage(systemSymbolName: SFSymbol.folderFill.rawValue, accessibilityDescription: nil) {
+            let iconRect = NSRect(x: x, y: midY - iconSize / 2, width: iconSize, height: iconSize)
+            Self.tinted(folder, color: groupColor).draw(in: iconRect,
+                                                        from: .zero,
+                                                        operation: .sourceOver,
+                                                        fraction: 1,
+                                                        respectFlipped: true,
+                                                        hints: nil)
+        }
+        x += iconSize + 6
+
+        // “Name (count)”.
+        let para = NSMutableParagraphStyle()
+        para.lineBreakMode = .byTruncatingTail
+        let label = NSMutableAttributedString(string: name,
+                                              attributes: [.font: NSFont.boldSystemFont(ofSize: fontSize),
+                                                           .foregroundColor: textColor,
+                                                           .paragraphStyle: para])
+        label.append(NSAttributedString(string: (name.isEmpty ? "" : " ") + "(\(memberCount))",
+                                        attributes: [.font: NSFont.systemFont(ofSize: fontSize),
+                                                     .foregroundColor: NSColor.secondaryLabelColor,
+                                                     .paragraphStyle: para]))
+        let size = label.size()
+        let textRect = NSRect(x: x,
+                              y: midY - size.height / 2,
+                              width: max(0, rect.maxX - 8 - x),
+                              height: size.height)
+        label.draw(in: textRect)
+    }
+
     @objc func drawTabGroupRunDecorations(forTabBar bar: PSMTabBarControl, clipRect: NSRect) {
         if bar.suppressTabGroupRunDecoration {
             return
@@ -904,6 +1018,10 @@ class PSMTahoeTabStyle: NSObject, PSMTabStyle {
         // loop already honors it; the run/chip decoration must too, or a chip or
         // outline scrolled into that strip would draw under the window buttons.
         if clipRect.isEmpty {
+            return
+        }
+        if treeMode {
+            drawTreeGroupHeaders(forTabBar: bar)
             return
         }
         let horizontal = (orientation == .horizontalOrientation)
@@ -1521,8 +1639,13 @@ class PSMTahoeTabStyle: NSObject, PSMTabStyle {
             return
         }
         
-        let attributedString = cachedSubtitle.attributedStringForcingLeftAlignment(orientation == .verticalOrientation,
+        var attributedString = cachedSubtitle.attributedStringForcingLeftAlignment(orientation == .verticalOrientation,
                                                                                    truncatedForWidth: maxWidth)
+        if treeMode, attributedString.length > 0 {
+            attributedString = Self.treeSubtitle(cachedSubtitle.inputs.title,
+                                                 attributes: attributedString.attributes(at: 0, effectiveRange: nil),
+                                                 maxWidth: maxWidth)
+        }
         let boundingSize = cachedSubtitle.boundingRect(with: NSSize(width: maxWidth, height: cell.frame.height)).size
         var labelRect = NSRect()
         labelRect.origin.x = xOrigin
@@ -1533,6 +1656,22 @@ class PSMTahoeTabStyle: NSObject, PSMTabStyle {
         attributedString.draw(in: labelRect)
     }
     
+    // A tree-style second line. A session status (“status – path”) always stays
+    // visible; the rest is shortened from its start so the end of a path shows.
+    static func treeSubtitle(_ text: String,
+                             attributes: [NSAttributedString.Key: Any],
+                             maxWidth: CGFloat) -> NSAttributedString {
+        var prefix = ""
+        var rest = text
+        if let separator = text.range(of: " \u{2013} ") {
+            prefix = String(text[..<separator.upperBound])
+            rest = String(text[separator.upperBound...])
+        }
+        let prefixWidth = (prefix as NSString).size(withAttributes: attributes).width
+        let shortened = iTermTreeTabs.headTruncated(rest, toFit: max(0, maxWidth - prefixWidth), attributes: attributes)
+        return NSAttributedString(string: prefix + shortened, attributes: attributes)
+    }
+
     private func subtitleWidth(cell: PSMTabBarCell, orientation: PSMTabBarOrientation) -> CGFloat {
         guard let cachedSubtitle = cell.cachedSubtitle else {
             return 0
@@ -1648,8 +1787,20 @@ class PSMTahoeTabStyle: NSObject, PSMTabStyle {
         return NSColor(srgbRed: value/255.0, green: value/255.0, blue: value/255.0, alpha: 1)
     }
     
+    // A custom text color wins over the automatic choice. Dimmed like the
+    // automatic colors when the window is in the background.
+    func customTextColor(for cell: PSMTabBarCell) -> NSColor? {
+        guard let color = cell.tabTextColor else {
+            return nil
+        }
+        return windowIsMainAndAppIsActive ? color : color.withAlphaComponent(0.6)
+    }
+
     @objc func textColor(for cell: PSMTabBarCell) -> NSColor {
         DLog("cell=\(cell)")
+        if let custom = customTextColor(for: cell) {
+            return custom
+        }
         let selected = (cell.state == .on)
         
         if anyTabHasColor() {
@@ -2176,7 +2327,9 @@ class PSMTahoeTabStyle: NSObject, PSMTabStyle {
         }
         
         // Graphic
-        if let image = cell.cachedTitle?.inputs.graphic {
+        if let graphic = cell.cachedTitle?.inputs.graphic {
+            // A template image (an SF Symbol tab icon) takes the tab's text color.
+            let image = graphic.isTemplate ? Self.tinted(graphic, color: textColor(for: cell)) : graphic
             let drawGraphic: (ResolvedLayout) -> () = { resolved in
                 var rect = resolved.frame
                 rect.origin.y = cell.frame.minY + (cell.frame.height - kPSMTabBarIconWidth) / 2.0 + orientationShift
@@ -2304,6 +2457,12 @@ class PSMTahoeTabStyle: NSObject, PSMTabStyle {
         }
         objects.append(FixedSpacerLO(name: "Trailing Spacer", width: edgePadding + 8.0, priority: Priority.required.rawValue, gravity: .right))
 
+        if treeMode {
+            let indent = iTermTreeTabs.indent(for: cell)
+            if indent > 0 {
+                objects.insert(FixedSpacerLO(name: "Tree Indent", width: indent, priority: Priority.required.rawValue, gravity: .left), at: 0)
+            }
+        }
         let layout = NewLayout(objects: objects, enclosingFrame: cell.frame)
         let resolved = layout.resolve(y: cell.frame.minY)
         for (i, member) in resolved.enumerated() {
@@ -2607,6 +2766,9 @@ class PSMTahoeDarkHighContrastTabStyle: PSMTahoeDarkTabStyle {
     }
     
     override func textColor(for cell: PSMTabBarCell) -> NSColor {
+        if let custom = customTextColor(for: cell) {
+            return custom
+        }
         if anyTabHasColor() {
             return super.textColor(for: cell)
         } else {

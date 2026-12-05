@@ -42,7 +42,9 @@ TOP-LEVEL keys
   PointerActions ......................... gesture/mouse actions; "Argument"
   Snippets, NoSyncSnippetsSupersededFallbackBackup,
     NoSyncSnippetsDiscardedFallbackBackup  snippet "value"/"title"/"tags"
-  Window Arrangements .................... deep session state (recursed)
+  Window Arrangements .................... deep session state (recursed);
+                                           tab Title/Subtitle Override, Launch
+                                           Directory, Custom Icon (path)
   Default Arrangement Name ............... arrangement name (label; aggressive)
   Workgroups ............................. JSON Data: command/perFileCommand/
                                            urlString/displayName/name
@@ -330,6 +332,9 @@ CONTENT_KEYS = {
     "Custom Window Title": REDACT_V,
     "Custom Tab Title": REDACT_V,
     "Title Override": REDACT_V,
+    "Subtitle Override": REDACT_V,  # tree-style tab second line typed by the user
+    "Launch Directory": REDACT_V,   # directory a tab started in (path)
+    "Custom Icon": REDACT_V,        # tab icon: SF Symbol name or image file path
     "Tab Group Name": REDACT_V,
     "Tab Group Parent Name": REDACT_V,
     "tmux Pane Title": REDACT_V,

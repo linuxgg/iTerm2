@@ -107,6 +107,22 @@ typedef NS_ENUM(NSInteger, iTermHiddenFloatingPanesActivity) {
 // A string that overrides the default behavior of using the active session's title.
 // Set to nil to use the default behavior. This is a swifty string.
 @property (nonatomic, copy) NSString *titleOverride;
+// Tree-style tab bar (see iTermTreeTabs): text the user typed for the tab's
+// second line, or nil to show the default (the profile's subtitle, else the
+// directory the tab started in).
+@property (nonatomic, copy) NSString *subtitleOverride;
+// The directory the tab's session started in, as first reported.
+@property (nonatomic, copy) NSString *launchDirectory;
+// A custom tab icon: an SF Symbol name or an image file path. nil means the
+// session's own icon.
+@property (nonatomic, copy) NSString *customIconName;
+// Default colors for the members of tab groups, by group id, then by
+// iTermTreeTabs.memberBackgroundKey / memberTextKey. Like a group's name and
+// color, they ride the member tabs, so any member can supply them (see
+// +[iTermTreeTabs memberStyleColorForKey:tab:tabs:]).
+@property (nonatomic, copy) NSDictionary<NSString *, NSDictionary<NSString *, NSColor *> *> *tabGroupMemberStyles;
+// The second line of a tree-style tab given the profile's subtitle.
+- (NSString *)treeSubtitleWithProfileSubtitle:(NSString *)profileSubtitle;
 @property(nonatomic, getter=isPinned) BOOL pinned;
 // Identifier of the tab group this tab belongs to, or nil. Source of
 // truth for group membership (persisted in the tab arrangement); the

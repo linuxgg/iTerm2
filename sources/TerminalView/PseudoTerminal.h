@@ -57,6 +57,13 @@ extern NSString *const iTermDidCreateTerminalWindowNotification;
 // or window-initiated).
 @protocol PSMPUAFontProvider;
 
+// Tag of the tab context menu item that sets the tab text color.
+extern const NSInteger iTermTabTextColorMenuItemTag;
+// Tags of the group context menu items that set the group's member tab color
+// and member text color.
+extern const NSInteger iTermTabGroupMemberBackgroundMenuItemTag;
+extern const NSInteger iTermTabGroupMemberTextMenuItemTag;
+
 @interface PseudoTerminal : NSWindowController <
   iTermInstantReplayDelegate,
   iTermPresentationControllerManagedWindowController,
@@ -128,6 +135,17 @@ extern NSString *const iTermDidCreateTerminalWindowNotification;
 // Non-nil while the color picker is targeting a tab group (its members' color)
 // rather than a single tab. When set, color changes apply to the whole group.
 @property(nonatomic, copy) NSString *tabGroupIDForColorPicker;
+// YES while the color picker is changing the tab's text color rather than its
+// background color.
+@property(nonatomic) BOOL colorPickerTargetsTabTextColor;
+// Non-nil while the color picker is changing a group's member style; the key
+// is iTermTreeTabs.memberBackgroundKey or memberTextKey.
+@property(nonatomic, copy) NSString *colorPickerMemberStyleKey;
+// Sets (or, with nil, clears) a group's default member color for `key`.
+- (void)setTabGroupMemberColor:(NSColor *)color forKey:(NSString *)key groupID:(NSString *)groupID;
+// The member color set on group `groupID`. A tab that joined after it was set
+// does not carry it, so this looks at every member.
+- (NSColor *)tabGroupMemberColorForKey:(NSString *)key groupID:(NSString *)groupID;
 // Set the given color on every member of a tab group (the color rides the
 // tabs). A nil color clears it (the chip falls back to its default).
 - (void)setTabGroupColor:(NSColor *)color forGroupID:(NSString *)groupID;

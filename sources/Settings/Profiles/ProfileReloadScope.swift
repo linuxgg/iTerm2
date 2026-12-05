@@ -71,6 +71,7 @@ final class ProfileReloadScopes: NSObject {
         KEY_CURSOR_GUIDE_COLOR,
         KEY_BADGE_COLOR,
         KEY_TAB_COLOR,
+        KEY_TAB_TEXT_COLOR,
         KEY_UNDERLINE_COLOR,
         KEY_ACTIVE_PANE_BORDER_COLOR,
     ]

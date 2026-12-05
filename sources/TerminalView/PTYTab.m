@@ -98,6 +98,10 @@ static NSString* TAB_ARRANGEMENT_COLOR = @"Tab color";  // DEPRECATED - Each PTY
 static NSString* TAB_ARRANGEMENT_TITLE_OVERRIDE = @"Title Override";
 static NSString* TAB_GUID = @"Tab GUID";
 static NSString* TAB_ARRANGEMENT_PINNED = @"Pinned";
+static NSString* TAB_ARRANGEMENT_SUBTITLE_OVERRIDE = @"Subtitle Override";
+static NSString* TAB_ARRANGEMENT_LAUNCH_DIRECTORY = @"Launch Directory";
+static NSString* TAB_ARRANGEMENT_CUSTOM_ICON = @"Custom Icon";
+static NSString* TAB_ARRANGEMENT_GROUP_MEMBER_STYLES = @"Tab Group Member Styles";
 static NSString* TAB_ARRANGEMENT_GROUP_ID = @"Tab Group ID";
 static NSString* TAB_ARRANGEMENT_GROUP_NAME = @"Tab Group Name";
 static NSString* TAB_ARRANGEMENT_GROUP_COLOR = @"Tab Group Color";
@@ -875,6 +879,9 @@ static void SetAgainstGrainDim(BOOL isVertical, NSSize *dest, CGFloat value) {
     // unconditional -- PSM splits the label on it, so "title\n" is how a stale
     // subtitle gets erased (issue 10143).
     NSString *subtitle = self.activeSession.subtitle ?: @"";
+    if ([iTermTreeTabs isActive]) {
+        subtitle = [self treeSubtitleWithProfileSubtitle:subtitle];
+    }
     NSString *statusText = [iTermSetTabStatusTrigger localizedStatusForDisplay:_aggregatedTabStatus.statusText];
     if (statusText.length > 0 && iTermUserDefaults.showSessionStatusInTabSubtitle) {
         if (subtitle.length > 0) {
@@ -884,6 +891,74 @@ static void SetAgainstGrainDim(BOOL isVertical, NSSize *dest, CGFloat value) {
         }
     }
     return [NSString stringWithFormat:@"%@\n%@", title, subtitle];
+}
+
+// The second line of a tree-style tab: what the user typed, else the profile's
+// subtitle, else the directory the tab started in.
+- (NSString *)treeSubtitleWithProfileSubtitle:(NSString *)profileSubtitle {
+    if (self.subtitleOverride) {
+        return self.subtitleOverride;
+    }
+    if (profileSubtitle.length > 0) {
+        return profileSubtitle;
+    }
+    if (!_launchDirectory) {
+        NSString *path = self.activeSession.variablesScope.path;
+        if (path.length > 0) {
+            _launchDirectory = [path copy];
+        }
+    }
+    return _launchDirectory ? [iTermTreeTabs displayPathForPath:_launchDirectory] : @"";
+}
+
+// Group member styles hold NSColors; an arrangement holds color dictionaries.
++ (NSDictionary *)arrangementValueForMemberStyles:(NSDictionary<NSString *, NSDictionary<NSString *, NSColor *> *> *)styles {
+    NSMutableDictionary *result = [NSMutableDictionary dictionary];
+    [styles enumerateKeysAndObjectsUsingBlock:^(NSString *groupID, NSDictionary<NSString *, NSColor *> *style, BOOL *stop) {
+        NSMutableDictionary *encoded = [NSMutableDictionary dictionary];
+        [style enumerateKeysAndObjectsUsingBlock:^(NSString *key, NSColor *color, BOOL *innerStop) {
+            encoded[key] = color.dictionaryValue;
+        }];
+        result[groupID] = encoded;
+    }];
+    return result;
+}
+
++ (NSDictionary<NSString *, NSDictionary<NSString *, NSColor *> *> *)memberStylesFromArrangementValue:(id)value {
+    NSDictionary *dict = [NSDictionary castFrom:value];
+    if (!dict) {
+        return nil;
+    }
+    NSMutableDictionary *result = [NSMutableDictionary dictionary];
+    [dict enumerateKeysAndObjectsUsingBlock:^(id groupID, id style, BOOL *stop) {
+        NSDictionary *styleDict = [NSDictionary castFrom:style];
+        if (![groupID isKindOfClass:[NSString class]] || !styleDict) {
+            return;
+        }
+        NSMutableDictionary<NSString *, NSColor *> *decoded = [NSMutableDictionary dictionary];
+        [styleDict enumerateKeysAndObjectsUsingBlock:^(id key, id colorDict, BOOL *innerStop) {
+            NSColor *color = [[NSDictionary castFrom:colorDict] colorValue];
+            if ([key isKindOfClass:[NSString class]] && color) {
+                decoded[key] = color;
+            }
+        }];
+        if (decoded.count > 0) {
+            result[groupID] = decoded;
+        }
+    }];
+    return result.count > 0 ? result : nil;
+}
+
+- (void)setSubtitleOverride:(NSString *)subtitleOverride {
+    _subtitleOverride = [subtitleOverride copy];
+    [self _refreshLabels:nil];
+}
+
+- (void)setCustomIconName:(NSString *)customIconName {
+    _customIconName = [customIconName copy];
+    [self.delegate tabDidChangeGraphic:self
+                            shouldShow:self.activeSession.shouldShowTabGraphic
+                                 image:self.psmTabGraphic];
 }
 
 - (void)_refreshLabels:(id)sender {
@@ -1487,7 +1562,17 @@ static void SetAgainstGrainDim(BOOL isVertical, NSSize *dest, CGFloat value) {
 }
 
 - (NSImage *)psmTabGraphic {
-    return self.activeSession.tabGraphic;
+    if (self.customIconName) {
+        NSImage *image = [iTermTreeTabs imageForIconName:self.customIconName];
+        if (image) {
+            return image;
+        }
+    }
+    NSImage *sessionGraphic = self.activeSession.tabGraphic;
+    if (!sessionGraphic && [iTermTreeTabs isActive]) {
+        return [iTermTreeTabs defaultTabImage];
+    }
+    return sessionGraphic;
 }
 
 - (NSColor *)psmTabStatusSubtitleColor {
@@ -4596,6 +4681,10 @@ static void SetAgainstGrainDim(BOOL isVertical, NSSize *dest, CGFloat value) {
     }
     theTab.titleOverride = [arrangement[TAB_ARRANGEMENT_TITLE_OVERRIDE] nilIfNull];
     theTab->_pinned = [arrangement[TAB_ARRANGEMENT_PINNED] boolValue];
+    theTab->_subtitleOverride = [[NSString castFrom:arrangement[TAB_ARRANGEMENT_SUBTITLE_OVERRIDE]] copy];
+    theTab->_launchDirectory = [[NSString castFrom:arrangement[TAB_ARRANGEMENT_LAUNCH_DIRECTORY]] copy];
+    theTab->_customIconName = [[NSString castFrom:arrangement[TAB_ARRANGEMENT_CUSTOM_ICON]] copy];
+    theTab->_tabGroupMemberStyles = [[PTYTab memberStylesFromArrangementValue:arrangement[TAB_ARRANGEMENT_GROUP_MEMBER_STYLES]] copy];
     theTab.tabGroupID = [arrangement[TAB_ARRANGEMENT_GROUP_ID] nilIfNull];
     theTab.tabGroupName = [arrangement[TAB_ARRANGEMENT_GROUP_NAME] nilIfNull];
     NSDictionary *groupColorDict = [arrangement[TAB_ARRANGEMENT_GROUP_COLOR] nilIfNull];
@@ -4966,6 +5055,18 @@ NSString *const PTYTabArrangementOptionsPendingJumps = @"PTYTabArrangementOption
                    options:(NSDictionary *)options {
     DLog(@"Encode tab %@", self);
     encoder[TAB_ARRANGEMENT_PINNED] = @(self.isPinned);
+    if (self.subtitleOverride) {
+        encoder[TAB_ARRANGEMENT_SUBTITLE_OVERRIDE] = self.subtitleOverride;
+    }
+    if (self.launchDirectory) {
+        encoder[TAB_ARRANGEMENT_LAUNCH_DIRECTORY] = self.launchDirectory;
+    }
+    if (self.customIconName) {
+        encoder[TAB_ARRANGEMENT_CUSTOM_ICON] = self.customIconName;
+    }
+    if (self.tabGroupMemberStyles.count > 0) {
+        encoder[TAB_ARRANGEMENT_GROUP_MEMBER_STYLES] = [PTYTab arrangementValueForMemberStyles:self.tabGroupMemberStyles];
+    }
     if (self.tabGroupID) {
         encoder[TAB_ARRANGEMENT_GROUP_ID] = self.tabGroupID;
         if (self.tabGroupName) {

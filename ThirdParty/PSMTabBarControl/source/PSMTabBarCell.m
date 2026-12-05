@@ -231,6 +231,7 @@ static NSRect PSMConvertAccessibilityFrameToScreen(NSView *view, NSRect frame) {
         _hasCloseButton = YES;
         _count = 0;
         _tabColor = nil;
+        _tabTextColor = nil;
         _modifierString = [@"" copy];
         _truncationStyle = NSLineBreakByTruncatingTail;
         if (value) {

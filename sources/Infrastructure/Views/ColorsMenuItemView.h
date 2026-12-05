@@ -36,6 +36,8 @@
 @property(nonatomic, strong) NSColor *currentColor;
 @property(nonatomic, readonly) NSColor *color;
 @property(nonatomic, weak) id<ColorsMenuItemViewDelegate> delegate;
+// Label drawn above the swatches. nil means “Tab Color:”.
+@property(nonatomic, copy) NSString *label;
 
 + (NSSize)preferredSize;
 

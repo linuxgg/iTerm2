@@ -221,6 +221,7 @@ extern NSString *const iTermAdvancedSettingsDidChange;
 + (BOOL)dockIconTogglesWindow DEPRECATED_ATTRIBUTE;
 + (BOOL)doNotSetCtype;
 + (BOOL)doubleClickTabToEdit;
++ (BOOL)treeStyleVerticalTabs;
 + (BOOL)duplicatedTabsOpenAdjacentToOriginal;
 + (BOOL)doubleReportScrollWheel;
 + (NSString *)downloadsDirectory;

@@ -102,13 +102,25 @@ extension PseudoTerminal: ColorsMenuItemViewDelegate {
     enum TabColorPickerTarget: Equatable {
         case group(String)
         case tab(NSTabViewItem)
+        case tabText(NSTabViewItem)
+        case groupMember(String, key: String)
     }
 
     static func colorPickerTarget(for item: NSMenuItem?) -> TabColorPickerTarget? {
         if let groupID = item?.representedObject as? String {
-            return .group(groupID)
+            switch item?.tag {
+            case iTermTabGroupMemberBackgroundMenuItemTag:
+                return .groupMember(groupID, key: iTermTreeTabs.memberBackgroundKey)
+            case iTermTabGroupMemberTextMenuItemTag:
+                return .groupMember(groupID, key: iTermTreeTabs.memberTextKey)
+            default:
+                return .group(groupID)
+            }
         }
         if let tabViewItem = item?.representedObject as? NSTabViewItem {
+            if item?.tag == iTermTabTextColorMenuItemTag {
+                return .tabText(tabViewItem)
+            }
             return .tab(tabViewItem)
         }
         return nil
@@ -125,11 +137,28 @@ extension PseudoTerminal: ColorsMenuItemViewDelegate {
         case .group(let groupID):
             tabGroupIDForColorPicker = groupID
             tabViewItemForColorPicker = tabs(inGroup: groupID).first?.tabViewItem
+            colorPickerTargetsTabTextColor = false
+            colorPickerMemberStyleKey = nil
+        case .groupMember(let groupID, let key):
+            tabGroupIDForColorPicker = groupID
+            tabViewItemForColorPicker = tabs(inGroup: groupID).first?.tabViewItem
+            colorPickerTargetsTabTextColor = false
+            colorPickerMemberStyleKey = key
         case .tab(let tabViewItem):
             tabGroupIDForColorPicker = nil
             tabViewItemForColorPicker = tabViewItem
+            colorPickerTargetsTabTextColor = false
+            colorPickerMemberStyleKey = nil
+        case .tabText(let tabViewItem):
+            tabGroupIDForColorPicker = nil
+            tabViewItemForColorPicker = tabViewItem
+            colorPickerTargetsTabTextColor = true
+            colorPickerMemberStyleKey = nil
         case nil:
-            break
+            // The main menu's Tab Color item edits the background, never a text
+            // color or member style left over from an earlier picker.
+            colorPickerTargetsTabTextColor = false
+            colorPickerMemberStyleKey = nil
         }
         if UserDefaults.standard.bool(forKey: kUseSystemColorPickerKey) {
             showSystemTabColorPicker()
@@ -148,8 +177,7 @@ extension PseudoTerminal: ColorsMenuItemViewDelegate {
     // MARK: - Custom Picker (CPKPopover)
 
     private func showCustomTabColorPicker() {
-        let tab = targetTab()
-        let currentColor = tab?.activeSession?.tabColor ?? NSColor.gray
+        let currentColor = targetColor() ?? NSColor.gray
         guard let tabBar = tabBarControl() else { return }
         let anchorRect = rectOfTab(in: tabBar)
 
@@ -182,8 +210,7 @@ extension PseudoTerminal: ColorsMenuItemViewDelegate {
         let panel = NSColorPanel.shared
         panel.showsAlpha = false
 
-        let tab = targetTab()
-        if let currentColor = tab?.activeSession?.tabColor {
+        if let currentColor = targetColor() {
             panel.color = currentColor
         }
 
@@ -291,16 +318,33 @@ extension PseudoTerminal: ColorsMenuItemViewDelegate {
         return (tabViewItemForColorPicker?.identifier as? PTYTab) ?? currentTab()
     }
 
+    // The color the picker is editing: the target tab's text or background color.
+    private func targetColor() -> NSColor? {
+        if let key = colorPickerMemberStyleKey, let groupID = tabGroupIDForColorPicker {
+            return tabGroupMemberColor(forKey: key, groupID: groupID)
+        }
+        let session = targetTab()?.activeSession
+        return colorPickerTargetsTabTextColor ? session?.tabTextColor : session?.tabColor
+    }
+
     private func applyTabColor(_ color: NSColor) {
         // When the picker was opened for a group (its members share one color),
         // apply to the whole group instead of a single tab.
         if let groupID = tabGroupIDForColorPicker, !groupID.isEmpty {
-            setTabGroupColor(color, forGroupID: groupID)
+            if let key = colorPickerMemberStyleKey {
+                setTabGroupMemberColor(color, forKey: key, groupID: groupID)
+            } else {
+                setTabGroupColor(color, forGroupID: groupID)
+            }
             return
         }
         guard let tab = targetTab() else { return }
         for session in tab.sessions() {
-            session.tabColor = color
+            if colorPickerTargetsTabTextColor {
+                session.tabTextColor = color
+            } else {
+                session.tabColor = color
+            }
         }
         updateTabColors()
     }

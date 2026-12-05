@@ -124,6 +124,8 @@
 #define KEY_FAINT_TEXT_ALPHA       @"Faint Text Alpha"
 #define KEY_TAB_COLOR              @"Tab Color"
 #define KEY_USE_TAB_COLOR          @"Use Tab Color"
+#define KEY_TAB_TEXT_COLOR         @"Tab Text Color"
+#define KEY_USE_TAB_TEXT_COLOR     @"Use Tab Text Color"
 #define KEY_USE_SELECTED_TEXT_COLOR @"Use Selected Text Color"
 #define KEY_UNDERLINE_COLOR        @"Underline Color"
 #define KEY_USE_UNDERLINE_COLOR    @"Use Underline Color"

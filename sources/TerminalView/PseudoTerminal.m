@@ -148,6 +148,7 @@
 #include <unistd.h>
 
 #import "iTerm2SharedARC-Swift.h"
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 // Declared here rather than in PseudoTerminal+Private.h because the generated
 // Swift header cannot be imported from a header that the bridging header pulls in.
@@ -300,6 +301,10 @@ typedef NS_ENUM(int, iTermShouldHaveTitleSeparator) {
 @property(nonatomic, readonly) iTermVariables *variables;
 @property(nonatomic, readonly) iTermSwiftyString *windowTitleOverrideSwiftyString;
 @end
+
+const NSInteger iTermTabTextColorMenuItemTag = 0x7465787443;  // "textC"
+const NSInteger iTermTabGroupMemberBackgroundMenuItemTag = 0x6d656d6247;  // "membG"
+const NSInteger iTermTabGroupMemberTextMenuItemTag = 0x6d656d6254;  // "membT"
 
 @implementation PseudoTerminal {
 
@@ -1148,6 +1153,8 @@ ITERM_WEAKLY_REFERENCEABLE
     [_broadcastInputHelper release];
     [_windowPositioner release];
     [_locationLockController release];
+    [_tabGroupIDForColorPicker release];
+    [_colorPickerMemberStyleKey release];
     [autocompleteView shutdown];
     [commandHistoryPopup shutdown];
     [_directoriesPopupWindowController shutdown];
@@ -8967,6 +8974,62 @@ hidingToolbeltShouldResizeWindow:(BOOL)hidingToolbeltShouldResizeWindow
         return YES;
     };
 
+    BOOL (^addTabIcon)(void) = ^{
+        PTYTab *tab = [tabViewItem identifier];
+        NSMenu *submenu = [[[NSMenu alloc] initWithTitle:@""] autorelease];
+        NSMenuItem *(^addIconItem)(NSString *, id, NSImage *) = ^NSMenuItem *(NSString *title, id iconName, NSImage *image) {
+            NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle:title
+                                                           action:@selector(setTabIconFromMenu:)
+                                                    keyEquivalent:@""] autorelease];
+            item.target = self;
+            item.image = image;
+            item.representedObject = @[ tabViewItem, iconName ];
+            item.state = [NSObject object:tab.customIconName isEqualToObject:[iconName nilIfNull]] ? NSControlStateValueOn : NSControlStateValueOff;
+            [submenu addItem:item];
+            return item;
+        };
+        addIconItem(NSLocalizedStringWithDefaultValue(@"PseudoTerminal.TabIconDefault", nil, [NSBundle mainBundle], @"Default", @"Tab icon menu item that goes back to the session’s own icon"),
+                    [NSNull null],
+                    nil);
+        [submenu addItem:[NSMenuItem separatorItem]];
+        for (NSString *name in [iTermTreeTabs iconChoices]) {
+            addIconItem([iTermTreeTabs titleForIconName:name], name, [iTermTreeTabs imageForIconName:name]);
+        }
+        [submenu addItem:[NSMenuItem separatorItem]];
+        NSMenuItem *chooseItem = [[[NSMenuItem alloc] initWithTitle:NSLocalizedStringWithDefaultValue(@"PseudoTerminal.TabIconChooseImage", nil, [NSBundle mainBundle], @"Choose Image…", @"Tab icon menu item that opens a file panel to pick an image for the tab’s icon")
+                                                             action:@selector(chooseTabIconImageFromMenu:)
+                                                      keyEquivalent:@""] autorelease];
+        chooseItem.target = self;
+        chooseItem.representedObject = tabViewItem;
+        chooseItem.state = [tab.customIconName hasPrefix:@"/"] ? NSControlStateValueOn : NSControlStateValueOff;
+        [submenu addItem:chooseItem];
+
+        NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle:NSLocalizedStringWithDefaultValue(@"PseudoTerminal.TabIcon", nil, [NSBundle mainBundle], @"Tab Icon", @"Submenu for choosing the icon shown in a tab")
+                                                       action:nil
+                                                keyEquivalent:@""] autorelease];
+        item.submenu = submenu;
+        [rootMenu addItem:item];
+        return YES;
+    };
+
+    BOOL (^addTabTextColor)(void) = ^{
+        const NSSize size = [ColorsMenuItemView preferredSize];
+        ColorsMenuItemView *colorView = [[[ColorsMenuItemView alloc]
+                                          initWithFrame:NSMakeRect(0, 0, size.width, size.height)] autorelease];
+        PTYTab *tab = [tabViewItem identifier];
+        colorView.currentColor = tab.activeSession.tabTextColor;
+        colorView.delegate = self;
+        colorView.label = NSLocalizedStringWithDefaultValue(@"PseudoTerminal.TabTextColorLabel", nil, [NSBundle mainBundle], @"Tab Text Color:", @"Label drawn above the row of color swatches that set the color of a tab’s title text");
+        NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle:NSLocalizedStringWithDefaultValue(@"PseudoTerminal.TabTextColor", nil, [NSBundle mainBundle], @"Tab Text Color", @"Menu item that sets the color of a tab’s title text")
+                                                       action:@selector(changeTabTextColorToMenuAction:)
+                                                keyEquivalent:@""] autorelease];
+        item.view = colorView;
+        item.representedObject = tabViewItem;
+        item.tag = iTermTabTextColorMenuItemTag;
+        [rootMenu addItem:item];
+        return YES;
+    };
+
     // Invoke each section builder in order. These blocks capture locals
     // (self, tabViewItem, rootMenu), so they are stack blocks. Call them
     // directly while this frame is live; do NOT gather them into an
@@ -9007,7 +9070,9 @@ hidingToolbeltShouldResizeWindow:(BOOL)hidingToolbeltShouldResizeWindow
 
     addSeparator();
 
+    addTabIcon();
     addTabColor();
+    addTabTextColor();
     for (NSMenuItem *item in rootMenu.itemArray) {
         item.target = self;
     }
@@ -9239,6 +9304,13 @@ hidingToolbeltShouldResizeWindow:(BOOL)hidingToolbeltShouldResizeWindow
         return;
     }
     [tabView selectTabViewItem:tabViewItem];
+    // In a tree-style tab bar, double-clicking a tab's second line edits it in place.
+    if ([iTermTreeTabs isActive] &&
+        [iTermTabSubtitleEditor beginIfClickOnSecondLineOfTabViewItem:tabViewItem
+                                                             inTabBar:_contentView.tabBarControl
+                                                                event:[NSApp currentEvent]]) {
+        return;
+    }
     if ([iTermAdvancedSettingsModel doubleClickTabToEdit]) {
         [self openEditTabTitleWindow];
     }
@@ -9327,11 +9399,15 @@ hidingToolbeltShouldResizeWindow:(BOOL)hidingToolbeltShouldResizeWindow
 
 // This updates the window's background color and title text color as well as the tab bar's color.
 - (void)updateTabColors {
-    for (PTYTab *aTab in [self tabs]) {
+    NSArray<PTYTab *> *allTabs = [self tabs];
+    for (PTYTab *aTab in allTabs) {
         NSTabViewItem *tabViewItem = [aTab tabViewItem];
         PTYSession *aSession = [aTab activeSession];
-        NSColor *color = [aSession tabColor];
+        // A tab's own colors win over its group's member style.
+        NSColor *color = [aSession tabColor] ?: [iTermTreeTabs memberStyleColorForKey:[iTermTreeTabs memberBackgroundKey] tab:aTab tabs:allTabs];
+        NSColor *textColor = [aSession tabTextColor] ?: [iTermTreeTabs memberStyleColorForKey:[iTermTreeTabs memberTextKey] tab:aTab tabs:allTabs];
         [_contentView.tabBarControl setTabColor:color forTabViewItem:tabViewItem];
+        [_contentView.tabBarControl setTabTextColor:textColor forTabViewItem:tabViewItem];
         if ([_contentView.tabView selectedTabViewItem] == tabViewItem) {
             NSColor* newTabColor = [_contentView.tabBarControl tabColorForTabViewItem:tabViewItem];
             if ([_contentView.tabView numberOfTabViewItems] == 1 &&
@@ -10421,6 +10497,18 @@ deferringExpansion:(BOOL)deferExpansion {
         // Rename, before the first separator.
         if ([spec[1] isEqualToString:@"renameTabGroupFromMenu:"]) {
             [self addTabGroupColorItemToMenu:menu forGroupID:groupID];
+            [self addTabGroupMemberColorItemToMenu:menu
+                                        forGroupID:groupID
+                                               key:[iTermTreeTabs memberBackgroundKey]
+                                               tag:iTermTabGroupMemberBackgroundMenuItemTag
+                                             title:NSLocalizedStringWithDefaultValue(@"PseudoTerminal.GroupMemberTabColor", nil, [NSBundle mainBundle], @"Member Tab Color", @"Menu item that sets the default background color of the tabs in a tab group")
+                                             label:NSLocalizedStringWithDefaultValue(@"PseudoTerminal.GroupMemberTabColorLabel", nil, [NSBundle mainBundle], @"Member Tab Color:", @"Label above the color swatches that set the default background color of the tabs in a tab group")];
+            [self addTabGroupMemberColorItemToMenu:menu
+                                        forGroupID:groupID
+                                               key:[iTermTreeTabs memberTextKey]
+                                               tag:iTermTabGroupMemberTextMenuItemTag
+                                             title:NSLocalizedStringWithDefaultValue(@"PseudoTerminal.GroupMemberTextColor", nil, [NSBundle mainBundle], @"Member Text Color", @"Menu item that sets the default title color of the tabs in a tab group")
+                                             label:NSLocalizedStringWithDefaultValue(@"PseudoTerminal.GroupMemberTextColorLabel", nil, [NSBundle mainBundle], @"Member Text Color:", @"Label above the color swatches that set the default title color of the tabs in a tab group")];
         }
         if ([spec[1] isEqualToString:@"moveTabGroupToNewWindow:"]) {
             [self addTabGroupNestingItemsToMenu:menu forGroupID:groupID];
@@ -10494,6 +10582,65 @@ deferringExpansion:(BOOL)deferExpansion {
     if (menu.minimumWidth < size.width) {
         menu.minimumWidth = size.width;
     }
+}
+
+// A swatch row for one of a group's member colors. Tabs that set their own
+// color keep it.
+- (void)addTabGroupMemberColorItemToMenu:(NSMenu *)menu
+                              forGroupID:(NSString *)groupID
+                                     key:(NSString *)key
+                                     tag:(NSInteger)tag
+                                   title:(NSString *)title
+                                   label:(NSString *)label {
+    const NSSize size = [ColorsMenuItemView preferredSize];
+    ColorsMenuItemView *colorView =
+        [[[ColorsMenuItemView alloc] initWithFrame:NSMakeRect(0, 0, size.width, size.height)] autorelease];
+    colorView.currentColor = [[self tabGroupMemberColorForKey:key groupID:groupID] it_colorInDefaultColorSpace];
+    colorView.delegate = self;
+    colorView.label = label;
+    NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle:title
+                                                  action:@selector(changeTabGroupMemberColorToMenuAction:)
+                                           keyEquivalent:@""] autorelease];
+    item.view = colorView;
+    item.representedObject = groupID;
+    item.tag = tag;
+    item.target = self;
+    [menu addItem:item];
+}
+
+- (void)changeTabGroupMemberColorToMenuAction:(NSMenuItem *)sender {
+    NSString *key = (sender.tag == iTermTabGroupMemberTextMenuItemTag) ? [iTermTreeTabs memberTextKey] : [iTermTreeTabs memberBackgroundKey];
+    NSColor *color = [(ColorsMenuItemView *)[sender view] color];
+    [self setTabGroupMemberColor:color forKey:key groupID:[sender representedObject]];
+    if (color) {
+        [[iTermRecentTabColors shared] addColor:color];
+    }
+}
+
+// Every current member carries the style, so it survives any one of them
+// leaving the group or moving to another window.
+- (NSColor *)tabGroupMemberColorForKey:(NSString *)key groupID:(NSString *)groupID {
+    for (PTYTab *member in [self tabsInGroup:groupID]) {
+        NSColor *color = member.tabGroupMemberStyles[groupID][key];
+        if (color) {
+            return color;
+        }
+    }
+    return nil;
+}
+
+- (void)setTabGroupMemberColor:(NSColor *)color forKey:(NSString *)key groupID:(NSString *)groupID {
+    if (groupID.length == 0) {
+        return;
+    }
+    for (PTYTab *member in [self tabsInGroup:groupID]) {
+        NSMutableDictionary *styles = [[member.tabGroupMemberStyles mutableCopy] autorelease] ?: [NSMutableDictionary dictionary];
+        NSMutableDictionary *style = [[styles[groupID] mutableCopy] autorelease] ?: [NSMutableDictionary dictionary];
+        style[key] = color;
+        styles[groupID] = style.count > 0 ? style : nil;
+        member.tabGroupMemberStyles = styles.count > 0 ? styles : nil;
+    }
+    [self updateTabColors];
 }
 
 // Preset/reset swatch chosen from the group's color picker.
@@ -11047,6 +11194,8 @@ deferringExpansion:(BOOL)deferExpansion {
     // shifts the remaining members to stay contiguous) would leave the numbers
     // glued to the old positions and the shortcuts non-consecutive.
     [self setNeedsUpdateTabObjectCounts:YES];
+    // A tab that joined or left a group picks up or drops the group's member style.
+    [self updateTabColors];
 
     TmuxController *controller = nil;
     NSMutableArray *windowIds = [NSMutableArray array];
@@ -11236,6 +11385,8 @@ static CGFloat iTermDimmingAmount(PSMTabBarControl *tabView) {
         // Return self as the PUA font provider. PseudoTerminal delegates to the current
         // session's font table, so font table changes are automatically picked up.
         return self;
+    } else if ([option isEqualToString:PSMTabBarControlOptionTreeStyle]) {
+        return @([iTermTreeTabs isActive]);
     }
     return nil;
 }
@@ -16489,6 +16640,49 @@ typedef NS_ENUM(NSUInteger, iTermBroadcastCommand) {
     NSColor *color = menuItem.color;
     for (PTYSession *aSession in [aTab sessions]) {
         [aSession setTabColor:color];
+    }
+    if (color) {
+        [[iTermRecentTabColors shared] addColor:color];
+    }
+    [self updateTabColors];
+}
+
+// Sets a tab's icon from the Tab Icon submenu. representedObject is
+// @[ tab view item, SF Symbol name or NSNull for the default ].
+- (void)setTabIconFromMenu:(NSMenuItem *)sender {
+    NSArray *pair = [NSArray castFrom:sender.representedObject];
+    PTYTab *tab = [PTYTab castFrom:[pair.firstObject identifier]];
+    if (!tab || [self.tabs indexOfObject:tab] == NSNotFound) {
+        return;
+    }
+    tab.customIconName = [NSString castFrom:pair.lastObject];
+}
+
+- (void)chooseTabIconImageFromMenu:(NSMenuItem *)sender {
+    PTYTab *tab = [PTYTab castFrom:[sender.representedObject identifier]];
+    if (!tab) {
+        return;
+    }
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    panel.allowedContentTypes = @[ UTTypeImage ];
+    panel.allowsMultipleSelection = NO;
+    __weak __typeof(self) weakSelf = self;
+    [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
+        if (result != NSModalResponseOK || !panel.URL.path) {
+            return;
+        }
+        if ([weakSelf.tabs indexOfObject:tab] != NSNotFound) {
+            tab.customIconName = panel.URL.path;
+        }
+    }];
+}
+
+// Change the tab text color to the color chosen in the tab's context menu.
+- (IBAction)changeTabTextColorToMenuAction:(id)sender {
+    PTYTab *aTab = [[sender representedObject] identifier] ?: [self currentTab];
+    NSColor *color = [(ColorsMenuItemView *)[sender view] color];
+    for (PTYSession *aSession in [aTab sessions]) {
+        [aSession setTabTextColor:color];
     }
     if (color) {
         [[iTermRecentTabColors shared] addColor:color];

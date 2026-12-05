@@ -56,6 +56,8 @@
 @property(nonatomic, assign) int currentStep;
 @property(nonatomic, copy) NSString *modifierString;
 @property(nonatomic, retain) NSColor *tabColor;
+// Custom title color, or nil to let the style pick one from the background.
+@property(nonatomic, retain) NSColor *tabTextColor;
 // Identifier of the tab group this cell belongs to, or nil. The control
 // uses runs of equal identifiers to place group chips; attributes come
 // from the control's tabGroupDataSource, not from the cell. (No

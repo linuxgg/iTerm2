@@ -69,7 +69,8 @@ extern PSMTabBarControlOptionKey PSMTabBarControlOptionMinimalNonSelectedColored
 extern PSMTabBarControlOptionKey PSMTabBarControlOptionTextColor;  // NSColor
 extern PSMTabBarControlOptionKey PSMTabBarControlOptionLightModeInactiveTabDarkness;  // NSNumber in 0-1
 extern PSMTabBarControlOptionKey PSMTabBarControlOptionDarkModeInactiveTabDarkness;  // NSNumber in 0-1
-extern PSMTabBarControlOptionKey PSMTabBarControlOptionPUAFontProvider;  // id<PSMPUAFontProvider> for Private Use Area characters
+extern PSMTabBarControlOptionKey PSMTabBarControlOptionPUAFontProvider;
+extern PSMTabBarControlOptionKey PSMTabBarControlOptionTreeStyle;  // NSNumber bool: draw a vertical bar as a tree  // id<PSMPUAFontProvider> for Private Use Area characters
 
 // Tab views controlled by the tab bar may expect this protocol to be conformed to by their delegate.
 @protocol PSMTabViewDelegate<NSTabViewDelegate>
@@ -326,6 +327,7 @@ extern const CGFloat PSMTabBarProgressBarHeight;
 
 - (void)setTabColor:(nullable NSColor *)aColor forTabViewItem:(NSTabViewItem *) tabViewItem;
 - (nullable NSColor*)tabColorForTabViewItem:(NSTabViewItem*)tabViewItem;
+- (void)setTabTextColor:(nullable NSColor *)aColor forTabViewItem:(NSTabViewItem *)tabViewItem;
 // Push every tab's group membership at once: identifiers[i] is the group id
 // (NSString) of the tab represented by tabViewItems[i], or NSNull for no
 // group. Cells are matched by tab view item, never by position -- mid-drag

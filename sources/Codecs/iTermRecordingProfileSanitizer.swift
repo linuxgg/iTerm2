@@ -27,6 +27,7 @@ class iTermRecordingProfileSanitizer: NSObject {
         KEY_USE_UNDERLINE_COLOR,
         KEY_USE_CURSOR_GUIDE,
         KEY_USE_TAB_COLOR,
+        KEY_USE_TAB_TEXT_COLOR,
         KEY_SMART_CURSOR_COLOR,
         KEY_MINIMUM_CONTRAST,
         KEY_FAINT_TEXT_ALPHA,

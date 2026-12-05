@@ -16,6 +16,7 @@
 #import "PreferencePanel.h"
 #import "iTermResourceLimitsHelper.h"
 #import "iTermUserDefaults.h"
+#import "NSObject+iTerm.h"
 #import "legacy_server.h"
 #import "shell_launcher.h"
 
@@ -54,17 +55,27 @@ int main(int argc, const char *argv[]) {
     // Parse -suite argument before any UserDefaults access.
     // Uses -suite (not --suite=) so Cocoa's argument parser treats it as a
     // standard -key value pair and doesn't misparse subsequent arguments.
+    NSString *baseSuiteName = nil;
     for (int i = 1; i + 1 < argc; i++) {
         if (strcmp(argv[i], "-suite") == 0) {
-            // A unit-test host gets its own copy of the suite so parallel workers and later runs
-            // don't see each other's settings.
-            NSString *suiteName = [iTermTestHostIsolation suiteNameForBase:[NSString stringWithUTF8String:argv[i + 1]]];
-            [iTermUserDefaults setCustomSuiteName:suiteName];
-            // Also set the custom socket prefix for file descriptor sockets
-            NSString *prefix = [NSString stringWithFormat:@"%@.socket.", suiteName];
-            iTermFileDescriptorSetSocketNamePrefix(prefix.UTF8String);
+            baseSuiteName = [NSString stringWithUTF8String:argv[i + 1]];
             break;
         }
+    }
+    if (!baseSuiteName) {
+        // A renamed build (e.g., one made by tools/make_renamed_app.sh) names its own suite in
+        // Info.plist so it keeps its settings apart from a regular iTerm2 install even when
+        // launched from Finder or the Dock, where no -suite argument is passed.
+        baseSuiteName = [NSString castFrom:[[NSBundle mainBundle] objectForInfoDictionaryKey:@"iTermDefaultSuiteName"]];
+    }
+    if (baseSuiteName.length > 0) {
+        // A unit-test host gets its own copy of the suite so parallel workers and later runs
+        // don't see each other's settings.
+        NSString *suiteName = [iTermTestHostIsolation suiteNameForBase:baseSuiteName];
+        [iTermUserDefaults setCustomSuiteName:suiteName];
+        // Also set the custom socket prefix for file descriptor sockets
+        NSString *prefix = [NSString stringWithFormat:@"%@.socket.", suiteName];
+        iTermFileDescriptorSetSocketNamePrefix(prefix.UTF8String);
     }
     [iTermInstanceLock acquire];
     if ([[iTermUserDefaults userDefaults] boolForKey:@"MetalCaptureEnabled"]) {

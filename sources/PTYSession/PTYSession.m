@@ -19280,6 +19280,28 @@ static NSString *PTYSessionDECRQCRANoLabel(void) {
     [self setTabColor:color fromEscapeSequence:NO];
 }
 
+- (NSColor *)tabTextColor {
+    const BOOL dark = _screen.colorMap.darkMode;
+    if (![iTermProfilePreferences boolForTabColorKey:KEY_USE_TAB_TEXT_COLOR dark:dark profile:_profile]) {
+        return nil;
+    }
+    return [iTermProfilePreferences colorForTabColorKey:KEY_TAB_TEXT_COLOR dark:dark profile:_profile];
+}
+
+- (void)setTabTextColor:(NSColor *)color {
+    NSMutableDictionary *dict = [NSMutableDictionary dictionary];
+    for (NSString *key in [self allTabColorKeysForBaseKey:KEY_USE_TAB_TEXT_COLOR]) {
+        dict[key] = @(color != nil);
+    }
+    if (color) {
+        NSDictionary *encoded = [ITAddressBookMgr encodeColor:color];
+        for (NSString *key in [self allTabColorKeysForBaseKey:KEY_TAB_TEXT_COLOR]) {
+            dict[key] = encoded;
+        }
+    }
+    [self setSessionSpecificProfileValues:dict];
+}
+
 // Returns all appearance-variant keys for a tab color base key.
 // When separate colors mode is enabled, returns both the light and dark
 // variants so that tab colors are written to both modes and survive

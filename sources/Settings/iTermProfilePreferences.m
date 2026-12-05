@@ -317,7 +317,7 @@ static NSString *const iTermBindingOwnerPalette = @"palette";
                             KEY_ANSI_5_COLOR, KEY_ANSI_6_COLOR, KEY_ANSI_7_COLOR, KEY_ANSI_8_COLOR,
                             KEY_ANSI_9_COLOR, KEY_ANSI_10_COLOR, KEY_ANSI_11_COLOR, KEY_ANSI_12_COLOR,
                             KEY_ANSI_13_COLOR, KEY_ANSI_14_COLOR, KEY_ANSI_15_COLOR,
-                            KEY_CURSOR_GUIDE_COLOR, KEY_BADGE_COLOR, KEY_TAB_COLOR,
+                            KEY_CURSOR_GUIDE_COLOR, KEY_BADGE_COLOR, KEY_TAB_COLOR, KEY_TAB_TEXT_COLOR,
                             KEY_UNDERLINE_COLOR, KEY_ACTIVE_PANE_BORDER_COLOR ];
         color = [color flatMapWithBlock:^NSArray *(NSString *key) {
             return [self colorVariantKeysForBaseKey:key];
@@ -332,6 +332,10 @@ static NSString *const iTermBindingOwnerPalette = @"palette";
             KEY_USE_TAB_COLOR COLORS_LIGHT_MODE_SUFFIX,
             KEY_USE_TAB_COLOR COLORS_DARK_MODE_SUFFIX,
             KEY_USE_TAB_COLOR,
+
+            KEY_USE_TAB_TEXT_COLOR COLORS_LIGHT_MODE_SUFFIX,
+            KEY_USE_TAB_TEXT_COLOR COLORS_DARK_MODE_SUFFIX,
+            KEY_USE_TAB_TEXT_COLOR,
 
             KEY_USE_SELECTED_TEXT_COLOR COLORS_LIGHT_MODE_SUFFIX,
             KEY_USE_SELECTED_TEXT_COLOR COLORS_DARK_MODE_SUFFIX,
@@ -686,6 +690,10 @@ static NSString *const iTermBindingOwnerPalette = @"palette";
             KEY_TAB_COLOR COLORS_DARK_MODE_SUFFIX:                  @"Tab Color in dark mode",
             KEY_USE_TAB_COLOR COLORS_LIGHT_MODE_SUFFIX:             @"Whether to use a custom Tab Color in light mode",
             KEY_USE_TAB_COLOR COLORS_DARK_MODE_SUFFIX:              @"Whether to use a custom Tab Color in dark mode",
+            KEY_TAB_TEXT_COLOR COLORS_LIGHT_MODE_SUFFIX:            @"Tab text color in light mode",
+            KEY_TAB_TEXT_COLOR COLORS_DARK_MODE_SUFFIX:             @"Tab text color in dark mode",
+            KEY_USE_TAB_TEXT_COLOR COLORS_LIGHT_MODE_SUFFIX:        @"Whether to use a custom tab text color in light mode",
+            KEY_USE_TAB_TEXT_COLOR COLORS_DARK_MODE_SUFFIX:         @"Whether to use a custom tab text color in dark mode",
             KEY_USE_SELECTED_TEXT_COLOR COLORS_LIGHT_MODE_SUFFIX:   @"Whether to use a custom color for selected text in light mode",
             KEY_USE_SELECTED_TEXT_COLOR COLORS_DARK_MODE_SUFFIX:    @"Whether to use a custom color for selected text in dark mode",
             KEY_UNDERLINE_COLOR COLORS_LIGHT_MODE_SUFFIX:           @"Color for underlined text in light mode",
@@ -759,6 +767,8 @@ static NSString *const iTermBindingOwnerPalette = @"palette";
             KEY_USE_CURSOR_GUIDE:                                   @"Whether to show the Cursor Guide",
             KEY_TAB_COLOR:                                          @"Tab Color",
             KEY_USE_TAB_COLOR:                                      @"Whether to use a custom Tab Color",
+            KEY_TAB_TEXT_COLOR:                                     @"Tab text color",
+            KEY_USE_TAB_TEXT_COLOR:                                 @"Whether to use a custom tab text color",
             KEY_USE_SELECTED_TEXT_COLOR:                            @"Whether to use a custom color for selected text",
             KEY_UNDERLINE_COLOR:                                    @"Color for underlined text",
             KEY_USE_UNDERLINE_COLOR:                                @"Whether to use a custom underline color",
@@ -1075,6 +1085,14 @@ static NSString *const iTermBindingOwnerPalette = @"palette";
                   KEY_USE_TAB_COLOR: @NO,
                   KEY_USE_TAB_COLOR COLORS_LIGHT_MODE_SUFFIX: @NO,
                   KEY_USE_TAB_COLOR COLORS_DARK_MODE_SUFFIX: @NO,
+
+                  KEY_TAB_TEXT_COLOR: [NSNull null],
+                  KEY_TAB_TEXT_COLOR COLORS_LIGHT_MODE_SUFFIX: [NSNull null],
+                  KEY_TAB_TEXT_COLOR COLORS_DARK_MODE_SUFFIX: [NSNull null],
+
+                  KEY_USE_TAB_TEXT_COLOR: @NO,
+                  KEY_USE_TAB_TEXT_COLOR COLORS_LIGHT_MODE_SUFFIX: @NO,
+                  KEY_USE_TAB_TEXT_COLOR COLORS_DARK_MODE_SUFFIX: @NO,
 
                   KEY_USE_SELECTED_TEXT_COLOR: @YES,
                   KEY_USE_SELECTED_TEXT_COLOR COLORS_LIGHT_MODE_SUFFIX: @YES,

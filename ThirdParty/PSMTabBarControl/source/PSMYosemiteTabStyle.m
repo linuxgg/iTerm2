@@ -465,6 +465,11 @@
 
 - (NSColor *)textColorForCell:(PSMTabBarCell *)cell {
     DLog(@"cell=%@", cell);
+    if (cell.tabTextColor) {
+        // A custom text color wins over the automatic choice. Dim it like the
+        // automatic colors when the window is in the background.
+        return self.windowIsMainAndAppIsActive ? cell.tabTextColor : [cell.tabTextColor colorWithAlphaComponent:0.6];
+    }
     const BOOL selected = (cell.state == NSControlStateValueOn);
     if ([self anyTabHasColor]) {
         DLog(@"anyTabHasColor. computing tab color brightness.");

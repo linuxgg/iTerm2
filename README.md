@@ -13,6 +13,24 @@
 
 ---
 
+> [!IMPORTANT]
+> **This is an unofficial personal fork of [gnachman/iTerm2](https://github.com/gnachman/iTerm2).**
+> It is not affiliated with, maintained by, or endorsed by the iTerm2 project or its author, George Nachman.
+> For the official app, documentation, and support, go to [iterm2.com](https://iterm2.com) and the upstream repository.
+>
+> **What this fork changes:** a tree-style left/right tab bar, per-tab text colors, custom tab icons, and group
+> default colors (see [PR #1](https://github.com/linuxgg/iTerm2/pull/1)). Builds from this fork are named
+> **TomTerminal2** so they can be installed next to iTerm2 and are not mistaken for official releases.
+> Report problems with these builds here, not to the iTerm2 project.
+>
+> **License:** iTerm2 is licensed under the GNU General Public License, version 2 ([LICENSE](LICENSE)), and so
+> is this fork, including every change made here. If you redistribute this fork or a binary built from it, you
+> must keep the copyright and license notices, license your changes under the GPL as well, state that you
+> modified the files and when, and give recipients the complete corresponding source code. The software
+> comes with **no warranty**. “iTerm2” and its icon belong to the upstream project; this fork uses them only
+> to identify where the code comes from.
+
+
 ## About
 
 iTerm2 is a powerful terminal emulator for macOS that brings the terminal into the modern age with features you never knew you always wanted.

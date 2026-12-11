@@ -20,7 +20,7 @@
 >
 > **What this fork changes:** a tree-style left/right tab bar, per-tab text colors, custom tab icons, and group
 > default colors (see [PR #1](https://github.com/linuxgg/iTerm2/pull/1)). Builds from this fork are named
-> **TomTerminal2** so they can be installed next to iTerm2 and are not mistaken for official releases.
+> **TomT2** (formerly TomTerminal2) so they can be installed next to iTerm2 and are not mistaken for official releases.
 > Report problems with these builds here, not to the iTerm2 project.
 >
 > **License:** iTerm2 is licensed under the GNU General Public License, version 2 ([LICENSE](LICENSE)), and so

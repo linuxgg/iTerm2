@@ -346,6 +346,12 @@ extern const CGFloat PSMTabBarProgressBarHeight;
 - (void)setTabGroupIdentifiers:(NSArray *)identifiers
              parentIdentifiers:(nullable NSArray *)parentIdentifiers
                forTabViewItems:(NSArray<NSTabViewItem *> *)tabViewItems;
+// Three-level variant: `grandparentIdentifiers` is parallel to `identifiers`,
+// NSString or NSNull.
+- (void)setTabGroupIdentifiers:(NSArray *)identifiers
+             parentIdentifiers:(NSArray *)parentIdentifiers
+        grandparentIdentifiers:(nullable NSArray *)grandparentIdentifiers
+               forTabViewItems:(NSArray<NSTabViewItem *> *)tabViewItems;
 
 // Push per-tab collapsed state (parallel to setTabGroupIdentifiers:). A
 // collapsed member stays in the cell list and the tab view but is hidden in the
@@ -358,6 +364,10 @@ extern const CGFloat PSMTabBarProgressBarHeight;
 // decides that the sub-group's chip is hidden along with its tabs.
 - (void)setTabGroupCollapsedFlags:(NSArray<NSNumber *> *)flags
              parentCollapsedFlags:(nullable NSArray<NSNumber *> *)parentFlags
+                  forTabViewItems:(NSArray<NSTabViewItem *> *)tabViewItems;
+- (void)setTabGroupCollapsedFlags:(NSArray<NSNumber *> *)flags
+             parentCollapsedFlags:(NSArray<NSNumber *> *)parentFlags
+        grandparentCollapsedFlags:(nullable NSArray<NSNumber *> *)grandparentFlags
                   forTabViewItems:(NSArray<NSTabViewItem *> *)tabViewItems;
 
 // Enumerate each fully collapsed group's chip with its (derived) member count.

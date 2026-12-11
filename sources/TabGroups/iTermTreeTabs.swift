@@ -26,19 +26,14 @@ class iTermTreeTabs: NSObject {
 
     static let indentStep: CGFloat = 16
 
-    // How deep `cell` sits in the tree: 0 for an ungrouped tab or a top-level
-    // group's header, 1 for a tab in a top-level group or a sub-group's
-    // header, 2 for a tab in a sub-group.
+    // How deep `cell` sits in the tree: a group's header is one level less
+    // deep than its tabs. 0 for an ungrouped tab or a top-level group's
+    // header, 1 for a tab in a top-level group or a sub-group's header, and
+    // so on down to 3 for a tab in a sub-group of a sub-group.
     @objc(depthForCell:)
     static func depth(for cell: PSMTabBarCell) -> Int {
-        let nested = cell.tabGroupParentIdentifier?.isEmpty == false
-        if cell.isTabGroupChip {
-            return nested ? 1 : 0
-        }
-        guard cell.tabGroupIdentifier?.isEmpty == false else {
-            return 0
-        }
-        return nested ? 2 : 1
+        let pathLength = cell.tabGroupPath().count
+        return cell.isTabGroupChip ? max(0, pathLength - 1) : pathLength
     }
 
     static func indent(for cell: PSMTabBarCell) -> CGFloat {
@@ -123,11 +118,13 @@ class iTermTreeTabs: NSObject {
     @objc static let memberTextKey = "text"
 
     // The group member color `key` that applies to `tab`: its own group's,
-    // else its parent group's. Any member of a group can carry the group's
+    // else its parent group's, else its grandparent group's. Any member of a group can carry the group's
     // style, so a tab that just joined takes it from the others.
     @objc(memberStyleColorForKey:tab:tabs:)
     static func memberStyleColor(key: String, tab: PTYTab, tabs: [PTYTab]) -> NSColor? {
-        let groupIDs = [tab.tabGroupID, tab.nestedTabGroupParentID].compactMap { $0 }.filter { !$0.isEmpty }
+        let groupIDs = [tab.tabGroupID,
+                        tab.nestedTabGroupParentID,
+                        tab.nestedTabGroupGrandparentID].compactMap { $0 }.filter { !$0.isEmpty }
         for groupID in groupIDs {
             for member in tabs where member.is(inTabGroup: groupID) {
                 if let color = member.tabGroupMemberStyles?[groupID]?[key] {

@@ -74,8 +74,13 @@
 // is collapsed" from "hidden because the enclosing group is collapsed", which
 // decides whether the sub-group's chip is hidden too.
 @property(nonatomic, assign) BOOL isTabGroupParentCollapsed;
+// The parent of tabGroupParentIdentifier when that is itself a sub-group, else
+// nil. Groups nest at most three levels: grandparent › parent › group.
+@property(nonatomic, copy) NSString *tabGroupGrandparentIdentifier;
+// YES on a real tab cell whose group's GRANDPARENT is collapsed.
+@property(nonatomic, assign) BOOL isTabGroupGrandparentCollapsed;
 // YES if the cell belongs to `groupID` directly or as a member of one of its
-// sub-groups. For a chip cell: YES for its own group and for its parent.
+// sub-groups. For a chip cell: YES for its own group and for its ancestors.
 - (BOOL)isInTabGroup:(NSString *)groupID;
 // YES if this cell, found after the chip of `groupID`, continues that group's
 // run: a tab cell in the group (directly or through a sub-group), or the chip
@@ -85,8 +90,8 @@
 // collapsed state (as opposed to a collapsed sub-group of it).
 - (BOOL)isCollapsedByTabGroup:(NSString *)groupID;
 // This cell's group path, outermost first: @[] when ungrouped, @[gid] for a
-// top-level group, @[parent, gid] for a sub-group. For a chip, the path of its
-// group.
+// top-level group, @[parent, gid] for a sub-group, @[grandparent, parent, gid]
+// for a sub-group of a sub-group. For a chip, the path of its group.
 - (NSArray<NSString *> *)tabGroupPath;
 // For a drag drop-slot placeholder that sits just after a group's last member:
 // the id of the group a tab dropped here should join (its "end of group" slot).

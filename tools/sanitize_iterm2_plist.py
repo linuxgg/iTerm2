@@ -44,7 +44,8 @@ TOP-LEVEL keys
     NoSyncSnippetsDiscardedFallbackBackup  snippet "value"/"title"/"tags"
   Window Arrangements .................... deep session state (recursed);
                                            tab Title/Subtitle Override, Launch
-                                           Directory, Custom Icon (path)
+                                           Directory, Custom Icon (path),
+                                           tab group (grand)parent names
   Default Arrangement Name ............... arrangement name (label; aggressive)
   Workgroups ............................. JSON Data: command/perFileCommand/
                                            urlString/displayName/name
@@ -337,6 +338,7 @@ CONTENT_KEYS = {
     "Custom Icon": REDACT_V,        # tab icon: SF Symbol name or image file path
     "Tab Group Name": REDACT_V,
     "Tab Group Parent Name": REDACT_V,
+    "Tab Group Grandparent Name": REDACT_V,  # third-level tab group nesting
     "tmux Pane Title": REDACT_V,
     "Custom Locale": REDACT_V,
     "Jobs to Ignore": REDACT_V,

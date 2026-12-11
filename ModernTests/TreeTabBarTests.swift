@@ -106,6 +106,19 @@ final class TreeTabBarTests: XCTestCase {
         savePicture(of: bar)
     }
 
+    // The close button is drawn after the indent, so its click target must be too.
+    func testCloseButtonClickTargetFollowsIndent() {
+        let tabs = makeTree()
+        guard let tabCell = cell(for: tabs[0]) else {
+            XCTFail("No cell for the tab")
+            return
+        }
+        tabCell.hasCloseButton = true
+        let rect = tabCell.closeButtonRect(forFrame: tabCell.frame)
+        XCTAssertEqual(rect.minX, tabCell.frame.minX + kSPMTabBarCellInternalXMargin + iTermTreeTabs.indent(for: tabCell))
+        XCTAssertGreaterThan(iTermTreeTabs.indent(for: tabCell), 0)
+    }
+
     func testGroupMemberCountsIncludeSubGroups() {
         _ = makeTree()
         let members = cells.filter { !$0.isTabGroupChip }

@@ -110,6 +110,10 @@ static NSString* TAB_ARRANGEMENT_GROUP_PARENT_ID = @"Tab Group Parent ID";
 static NSString* TAB_ARRANGEMENT_GROUP_PARENT_NAME = @"Tab Group Parent Name";
 static NSString* TAB_ARRANGEMENT_GROUP_PARENT_COLOR = @"Tab Group Parent Color";
 static NSString* TAB_ARRANGEMENT_GROUP_PARENT_COLLAPSED = @"Tab Group Parent Collapsed";
+static NSString* TAB_ARRANGEMENT_GROUP_GRANDPARENT_ID = @"Tab Group Grandparent ID";
+static NSString* TAB_ARRANGEMENT_GROUP_GRANDPARENT_NAME = @"Tab Group Grandparent Name";
+static NSString* TAB_ARRANGEMENT_GROUP_GRANDPARENT_COLOR = @"Tab Group Grandparent Color";
+static NSString* TAB_ARRANGEMENT_GROUP_GRANDPARENT_COLLAPSED = @"Tab Group Grandparent Collapsed";
 
 // Floating panes are an additive sibling of the tiled tree. Older builds ignore them.
 NSString *const TAB_ARRANGEMENT_FLOATING_PANES = @"Floating Panes";  // array, back to front
@@ -4703,6 +4707,15 @@ static void SetAgainstGrainDim(BOOL isVertical, NSSize *dest, CGFloat value) {
             theTab.tabGroupParentColor = [parentColorDict colorValue];
         }
         theTab.tabGroupParentCollapsed = [arrangement[TAB_ARRANGEMENT_GROUP_PARENT_COLLAPSED] boolValue];
+        theTab.tabGroupGrandparentID = [arrangement[TAB_ARRANGEMENT_GROUP_GRANDPARENT_ID] nilIfNull];
+    }
+    if (theTab.tabGroupGrandparentID) {
+        theTab.tabGroupGrandparentName = [arrangement[TAB_ARRANGEMENT_GROUP_GRANDPARENT_NAME] nilIfNull];
+        NSDictionary *grandparentColorDict = [arrangement[TAB_ARRANGEMENT_GROUP_GRANDPARENT_COLOR] nilIfNull];
+        if (grandparentColorDict) {
+            theTab.tabGroupGrandparentColor = [grandparentColorDict colorValue];
+        }
+        theTab.tabGroupGrandparentCollapsed = [arrangement[TAB_ARRANGEMENT_GROUP_GRANDPARENT_COLLAPSED] boolValue];
     }
     NSString *guid = arrangement[TAB_GUID];
     if (guid) {
@@ -4742,7 +4755,20 @@ static void SetAgainstGrainDim(BOOL isVertical, NSSize *dest, CGFloat value) {
     [result removeObjectsForKeys:@[ TAB_ARRANGEMENT_GROUP_PARENT_ID,
                                     TAB_ARRANGEMENT_GROUP_PARENT_NAME,
                                     TAB_ARRANGEMENT_GROUP_PARENT_COLOR,
-                                    TAB_ARRANGEMENT_GROUP_PARENT_COLLAPSED ]];
+                                    TAB_ARRANGEMENT_GROUP_PARENT_COLLAPSED,
+                                    TAB_ARRANGEMENT_GROUP_GRANDPARENT_ID,
+                                    TAB_ARRANGEMENT_GROUP_GRANDPARENT_NAME,
+                                    TAB_ARRANGEMENT_GROUP_GRANDPARENT_COLOR,
+                                    TAB_ARRANGEMENT_GROUP_GRANDPARENT_COLLAPSED ]];
+    return result;
+}
+
++ (NSDictionary *)arrangementRemovingTabGroupGrandparent:(NSDictionary *)arrangement {
+    NSMutableDictionary *result = [arrangement mutableCopy];
+    [result removeObjectsForKeys:@[ TAB_ARRANGEMENT_GROUP_GRANDPARENT_ID,
+                                    TAB_ARRANGEMENT_GROUP_GRANDPARENT_NAME,
+                                    TAB_ARRANGEMENT_GROUP_GRANDPARENT_COLOR,
+                                    TAB_ARRANGEMENT_GROUP_GRANDPARENT_COLLAPSED ]];
     return result;
 }
 
@@ -5085,6 +5111,16 @@ NSString *const PTYTabArrangementOptionsPendingJumps = @"PTYTabArrangementOption
                 encoder[TAB_ARRANGEMENT_GROUP_PARENT_COLOR] = self.tabGroupParentColor.dictionaryValue;
             }
             encoder[TAB_ARRANGEMENT_GROUP_PARENT_COLLAPSED] = @(self.tabGroupParentCollapsed);
+            if (self.tabGroupGrandparentID) {
+                encoder[TAB_ARRANGEMENT_GROUP_GRANDPARENT_ID] = self.tabGroupGrandparentID;
+                if (self.tabGroupGrandparentName) {
+                    encoder[TAB_ARRANGEMENT_GROUP_GRANDPARENT_NAME] = self.tabGroupGrandparentName;
+                }
+                if (self.tabGroupGrandparentColor) {
+                    encoder[TAB_ARRANGEMENT_GROUP_GRANDPARENT_COLOR] = self.tabGroupGrandparentColor.dictionaryValue;
+                }
+                encoder[TAB_ARRANGEMENT_GROUP_GRANDPARENT_COLLAPSED] = @(self.tabGroupGrandparentCollapsed);
+            }
         }
     }
     // If in screenshot mode, encode the live session instead of the synthetic one
@@ -8177,29 +8213,47 @@ typedef struct {
     return self.tabGroupParentID;
 }
 
+- (NSString *)nestedTabGroupGrandparentID {
+    if (self.nestedTabGroupParentID == nil || self.tabGroupGrandparentID.length == 0) {
+        return nil;
+    }
+    return self.tabGroupGrandparentID;
+}
+
 - (NSString *)tabGroupTopLevelID {
-    return self.nestedTabGroupParentID ?: self.tabGroupID;
+    return self.nestedTabGroupGrandparentID ?: self.nestedTabGroupParentID ?: self.tabGroupID;
 }
 
 - (BOOL)isInTabGroup:(NSString *)groupID {
     if (groupID.length == 0) {
         return NO;
     }
-    return [self.tabGroupID isEqualToString:groupID] || [self.tabGroupParentID isEqualToString:groupID];
+    return ([self.tabGroupID isEqualToString:groupID] ||
+            [self.tabGroupParentID isEqualToString:groupID] ||
+            [self.nestedTabGroupGrandparentID isEqualToString:groupID]);
 }
 
 - (BOOL)tabGroupHidden {
     if (self.tabGroupID.length == 0) {
         return NO;
     }
-    return self.tabGroupCollapsed || (self.tabGroupParentID.length > 0 && self.tabGroupParentCollapsed);
+    return (self.tabGroupCollapsed ||
+            (self.tabGroupParentID.length > 0 && self.tabGroupParentCollapsed) ||
+            (self.nestedTabGroupGrandparentID != nil && self.tabGroupGrandparentCollapsed));
 }
 
 - (BOOL)isParentTabGroup:(NSString *)groupID {
     return groupID.length > 0 && [self.tabGroupParentID isEqualToString:groupID];
 }
 
+- (BOOL)isGrandparentTabGroup:(NSString *)groupID {
+    return groupID.length > 0 && [self.nestedTabGroupGrandparentID isEqualToString:groupID];
+}
+
 - (NSString *)nameOfTabGroup:(NSString *)groupID {
+    if ([self isGrandparentTabGroup:groupID]) {
+        return self.tabGroupGrandparentName;
+    }
     if ([self isParentTabGroup:groupID]) {
         return self.tabGroupParentName;
     }
@@ -8207,6 +8261,9 @@ typedef struct {
 }
 
 - (NSColor *)colorOfTabGroup:(NSString *)groupID {
+    if ([self isGrandparentTabGroup:groupID]) {
+        return self.tabGroupGrandparentColor;
+    }
     if ([self isParentTabGroup:groupID]) {
         return self.tabGroupParentColor;
     }
@@ -8214,6 +8271,9 @@ typedef struct {
 }
 
 - (BOOL)isTabGroupCollapsed:(NSString *)groupID {
+    if ([self isGrandparentTabGroup:groupID]) {
+        return self.tabGroupGrandparentCollapsed;
+    }
     if ([self isParentTabGroup:groupID]) {
         return self.tabGroupParentCollapsed;
     }
@@ -8221,7 +8281,9 @@ typedef struct {
 }
 
 - (void)setName:(NSString *)name ofTabGroup:(NSString *)groupID {
-    if ([self isParentTabGroup:groupID]) {
+    if ([self isGrandparentTabGroup:groupID]) {
+        self.tabGroupGrandparentName = name;
+    } else if ([self isParentTabGroup:groupID]) {
         self.tabGroupParentName = name;
     } else if ([self.tabGroupID isEqualToString:groupID]) {
         self.tabGroupName = name;
@@ -8229,7 +8291,9 @@ typedef struct {
 }
 
 - (void)setColor:(NSColor *)color ofTabGroup:(NSString *)groupID {
-    if ([self isParentTabGroup:groupID]) {
+    if ([self isGrandparentTabGroup:groupID]) {
+        self.tabGroupGrandparentColor = color;
+    } else if ([self isParentTabGroup:groupID]) {
         self.tabGroupParentColor = color;
     } else if ([self.tabGroupID isEqualToString:groupID]) {
         self.tabGroupColor = color;
@@ -8237,7 +8301,9 @@ typedef struct {
 }
 
 - (void)setCollapsed:(BOOL)collapsed ofTabGroup:(NSString *)groupID {
-    if ([self isParentTabGroup:groupID]) {
+    if ([self isGrandparentTabGroup:groupID]) {
+        self.tabGroupGrandparentCollapsed = collapsed;
+    } else if ([self isParentTabGroup:groupID]) {
         self.tabGroupParentCollapsed = collapsed;
     } else if ([self.tabGroupID isEqualToString:groupID]) {
         self.tabGroupCollapsed = collapsed;
@@ -8249,6 +8315,44 @@ typedef struct {
     self.tabGroupParentName = nil;
     self.tabGroupParentColor = nil;
     self.tabGroupParentCollapsed = NO;
+    [self clearTabGroupGrandparent];
+}
+
+- (NSArray<NSString *> *)tabGroupPath {
+    if (self.tabGroupID.length == 0) {
+        return @[];
+    }
+    NSString *parentID = self.nestedTabGroupParentID;
+    if (!parentID) {
+        return @[ self.tabGroupID ];
+    }
+    NSString *grandparentID = self.nestedTabGroupGrandparentID;
+    return grandparentID ? @[ grandparentID, parentID, self.tabGroupID ] : @[ parentID, self.tabGroupID ];
+}
+
+- (NSString *)parentIDOfTabGroup:(NSString *)groupID {
+    NSArray<NSString *> *path = self.tabGroupPath;
+    const NSUInteger i = groupID.length > 0 ? [path indexOfObject:groupID] : NSNotFound;
+    return (i != NSNotFound && i > 0) ? path[i - 1] : nil;
+}
+
+- (BOOL)canNestTabGroupBelowOwnGroup {
+    return self.tabGroupID.length > 0 && self.nestedTabGroupGrandparentID == nil;
+}
+
+- (void)clearTabGroupGrandparent {
+    self.tabGroupGrandparentID = nil;
+    self.tabGroupGrandparentName = nil;
+    self.tabGroupGrandparentColor = nil;
+    self.tabGroupGrandparentCollapsed = NO;
+}
+
+- (void)shiftTabGroupAncestorsUp {
+    self.tabGroupParentID = self.tabGroupGrandparentID;
+    self.tabGroupParentName = self.tabGroupGrandparentName;
+    self.tabGroupParentColor = self.tabGroupGrandparentColor;
+    self.tabGroupParentCollapsed = self.tabGroupGrandparentCollapsed;
+    [self clearTabGroupGrandparent];
 }
 
 - (void)setTitleOverride:(NSString *)titleOverride {

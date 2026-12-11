@@ -253,17 +253,26 @@ static NSRect PSMConvertAccessibilityFrameToScreen(NSView *view, NSRect frame) {
         return NO;
     }
     return [self.tabGroupIdentifier isEqualToString:groupID] ||
-           [self.tabGroupParentIdentifier isEqualToString:groupID];
+           [self.tabGroupParentIdentifier isEqualToString:groupID] ||
+           [self.nestedTabGroupGrandparentIdentifier isEqualToString:groupID];
+}
+
+- (NSString *)nestedTabGroupGrandparentIdentifier {
+    return self.tabGroupParentIdentifier.length > 0 ? self.tabGroupGrandparentIdentifier : nil;
 }
 
 - (BOOL)continuesRunOfTabGroup:(NSString *)groupID {
     if (self.isTabGroupChip) {
-        return groupID.length > 0 && [self.tabGroupParentIdentifier isEqualToString:groupID];
+        return groupID.length > 0 && ([self.tabGroupParentIdentifier isEqualToString:groupID] ||
+                                      [self.nestedTabGroupGrandparentIdentifier isEqualToString:groupID]);
     }
     return [self isInTabGroup:groupID];
 }
 
 - (BOOL)isCollapsedByTabGroup:(NSString *)groupID {
+    if (groupID.length > 0 && [self.nestedTabGroupGrandparentIdentifier isEqualToString:groupID]) {
+        return self.isTabGroupGrandparentCollapsed;
+    }
     if (groupID.length > 0 && [self.tabGroupParentIdentifier isEqualToString:groupID]) {
         return self.isTabGroupParentCollapsed;
     }
@@ -276,7 +285,11 @@ static NSRect PSMConvertAccessibilityFrameToScreen(NSView *view, NSRect frame) {
         return @[];
     }
     NSString *parent = self.tabGroupParentIdentifier;
-    return parent.length > 0 ? @[ parent, gid ] : @[ gid ];
+    if (parent.length == 0) {
+        return @[ gid ];
+    }
+    NSString *grandparent = self.nestedTabGroupGrandparentIdentifier;
+    return grandparent.length > 0 ? @[ grandparent, parent, gid ] : @[ parent, gid ];
 }
 
 - (NSString *)description {

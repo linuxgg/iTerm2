@@ -43,10 +43,30 @@ final class iTermTabGroupNesting: NSObject {
                         in parentID: String?,
                         groupIDs: [String?],
                         parentIDs: [String?]) -> Refusal? {
-        it_assert(groupIDs.count == parentIDs.count, "parallel arrays required")
+        return refusal(nesting: groupID,
+                       in: parentID,
+                       groupIDs: groupIDs,
+                       parentIDs: parentIDs,
+                       grandparentIDs: Array(repeating: nil, count: groupIDs.count))
+    }
+
+    // `grandparentIDs[i]` is the parent of tab i's parent group. Moving whole
+    // groups still nests only one level: a group with sub-groups stays
+    // top-level, and only a top-level group can take a sub-group. Deeper groups
+    // are made from the tab menu (Move Tab to New Sub-group).
+    static func refusal(nesting groupID: String,
+                        in parentID: String?,
+                        groupIDs: [String?],
+                        parentIDs: [String?],
+                        grandparentIDs: [String?]) -> Refusal? {
+        it_assert(groupIDs.count == parentIDs.count && groupIDs.count == grandparentIDs.count,
+                  "parallel arrays required")
         let indices = groupIDs.indices
-        // A parent whose tabs are all in its sub-groups appears only in parentIDs.
-        guard indices.contains(where: { groupIDs[$0] == groupID || parentIDs[$0] == groupID }) else {
+        func exists(_ id: String) -> Bool {
+            // A group whose tabs are all in its sub-groups appears only as an ancestor.
+            return indices.contains(where: { groupIDs[$0] == id || parentIDs[$0] == id || grandparentIDs[$0] == id })
+        }
+        guard exists(groupID) else {
             return .noSuchGroup
         }
         guard let parentID else {
@@ -55,16 +75,31 @@ final class iTermTabGroupNesting: NSObject {
         if parentID == groupID {
             return .sameGroup
         }
-        guard indices.contains(where: { groupIDs[$0] == parentID || parentIDs[$0] == parentID }) else {
+        guard exists(parentID) else {
             return .noSuchParent
         }
-        if indices.contains(where: { groupIDs[$0] == parentID && parentIDs[$0] != nil }) {
+        if indices.contains(where: { (groupIDs[$0] == parentID && parentIDs[$0] != nil) ||
+                                     (parentIDs[$0] == parentID && grandparentIDs[$0] != nil) }) {
             return .parentIsSubgroup
         }
-        if indices.contains(where: { groupIDs[$0] != nil && parentIDs[$0] == groupID }) {
+        if indices.contains(where: { (groupIDs[$0] != nil && parentIDs[$0] == groupID) ||
+                                     grandparentIDs[$0] == groupID }) {
             return .groupHasSubgroups
         }
         return nil
+    }
+
+    @objc(refusalReasonForNestingGroup:inGroup:groupIDs:parentIDs:grandparentIDs:)
+    static func refusalReason(nesting groupID: String,
+                              in parentID: String?,
+                              groupIDs: [Any],
+                              parentIDs: [Any],
+                              grandparentIDs: [Any]) -> String? {
+        return refusal(nesting: groupID,
+                       in: parentID,
+                       groupIDs: groupIDs.map { $0 as? String },
+                       parentIDs: parentIDs.map { $0 as? String },
+                       grandparentIDs: grandparentIDs.map { $0 as? String })?.reason
     }
 
     @objc(refusalReasonForNestingGroup:inGroup:groupIDs:parentIDs:)

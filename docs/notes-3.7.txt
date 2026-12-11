@@ -14,6 +14,9 @@ Major New Features:
   custom icon. Right-click a group and choose
   Member Tab Color or Member Text Color to set
   default colors for the tabs in the group.
+- Tab groups can nest three levels deep: right-
+  click a tab in a sub-group and choose Move Tab
+  to New Sub-group.
 - Grok is now a built-in AI provider. Pick it
   in Settings > General > AI and enter an xAI
   API key to chat with grok-4.7.

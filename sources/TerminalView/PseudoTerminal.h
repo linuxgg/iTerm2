@@ -23,6 +23,7 @@
 
 @class PTYSession;
 @class PSMTabBarControl;
+@class iTermTabGroup;
 @class TabColorPickerState;
 @class iTermBrowserWebView;
 @class iTermPromptOnCloseReason;
@@ -195,6 +196,23 @@ extern const NSInteger iTermTabGroupMemberTextMenuItemTag;
 // now lives in another window and a parent link that is no longer valid, then
 // adopts the group's current definition.
 - (void)validateRestoredTabGroupOfTab:(PTYTab *)tab;
+// Put `tabs` in a new group, nested in `parentGroupID` when given (which may
+// itself be a sub-group: groups nest three levels). Returns the new group's id,
+// or nil when nesting would go deeper than that.
+- (NSString *)groupTabs:(NSArray<PTYTab *> *)tabs
+               withName:(NSString *)name
+                  color:(NSColor *)color
+          parentGroupID:(NSString *)parentGroupID;
+// Take `tab` out of its group, into the group enclosing it if any.
+- (void)removeTabFromGroup:(PTYTab *)tab label:(NSString *)label;
+// Dissolve the group named by `sender`'s representedObject.
+- (void)ungroupTabGroup:(id)sender;
+// Make `tab` match the group it now belongs to. Call after changing its tabGroupID.
+- (void)reconcileTabGroupDefinitionForTab:(PTYTab *)tab;
+// Distinct groups in this window, each parent before its sub-groups.
+- (NSArray<iTermTabGroup *> *)tabGroupsInWindow;
+// 0 for a top-level group, 1 for a sub-group, 2 for a sub-group of a sub-group.
+- (NSInteger)depthOfTabGroup:(NSString *)groupID;
 // Put `tab` in the group `groupID`. The definition is used only if no other tab in this window is
 // in that group yet; otherwise the tab adopts the existing members’ definition. Does nothing if
 // another window hosts the group. Used to restore the groups of tmux tabs on attach.

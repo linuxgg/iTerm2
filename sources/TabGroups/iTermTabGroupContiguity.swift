@@ -46,17 +46,25 @@ class iTermTabGroupContiguity: NSObject {
     // directly; anything else leaves every group. With no parents this matches
     // resolvedGroup(forTabAt:order:).
     static func resolvedGroup(forTabAt index: Int, order: [String?], parents: [String?]) -> String? {
-        guard index >= 0, index < order.count, order.count == parents.count else {
+        return resolvedGroup(forTabAt: index,
+                             order: order,
+                             parents: parents,
+                             grandparents: Array(repeating: nil, count: order.count))
+    }
+
+    // Three-level variant: `grandparents[i]` is the parent of tab i's parent group.
+    static func resolvedGroup(forTabAt index: Int,
+                              order: [String?],
+                              parents: [String?],
+                              grandparents: [String?]) -> String? {
+        guard index >= 0, index < order.count, order.count == parents.count, order.count == grandparents.count else {
             return nil
         }
         func path(_ i: Int) -> [String] {
-            guard i >= 0, i < order.count, let gid = order[i] else {
+            guard i >= 0, i < order.count else {
                 return []
             }
-            if let parent = parents[i] {
-                return [parent, gid]
-            }
-            return [gid]
+            return iTermTabGroupOrdering.path(group: order[i], parent: parents[i], grandparent: grandparents[i])
         }
         let left = path(index - 1)
         let right = path(index + 1)
@@ -75,6 +83,15 @@ class iTermTabGroupContiguity: NSObject {
     @objc(resolvedGroupForTabAt:order:)
     static func resolvedGroup(forTabAt index: Int, order: [Any]) -> String? {
         return resolvedGroup(forTabAt: index, order: order.map { $0 as? String })
+    }
+
+    // ObjC bridge for the three-level variant; `parents` and `grandparents` are parallel to `order`.
+    @objc(resolvedGroupForTabAt:order:parents:grandparents:)
+    static func resolvedGroup(forTabAt index: Int, order: [Any], parents: [Any], grandparents: [Any]) -> String? {
+        return resolvedGroup(forTabAt: index,
+                             order: order.map { $0 as? String },
+                             parents: parents.map { $0 as? String },
+                             grandparents: grandparents.map { $0 as? String })
     }
 
     // ObjC bridge for the nested variant; `parents` is parallel to `order`.

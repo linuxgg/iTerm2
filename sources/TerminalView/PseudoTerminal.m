@@ -9441,7 +9441,12 @@ hidingToolbeltShouldResizeWindow:(BOOL)hidingToolbeltShouldResizeWindow
     // sub-groups' tabs (as their parent), so any tab inside it can answer.
     for (PTYTab *aTab in [self tabs]) {
         if ([aTab isInTabGroup:identifier]) {
-            NSString *parentID = [aTab.tabGroupID isEqualToString:identifier] ? aTab.tabGroupParentID : nil;
+            NSString *parentID = nil;
+            if ([aTab.tabGroupID isEqualToString:identifier]) {
+                parentID = aTab.nestedTabGroupParentID;
+            } else if ([aTab.nestedTabGroupParentID isEqualToString:identifier]) {
+                parentID = aTab.nestedTabGroupGrandparentID;
+            }
             return [[[iTermTabGroup alloc] initWithUniqueIdentifier:identifier
                                                                name:([aTab nameOfTabGroup:identifier] ?: @"")
                                                               color:([aTab colorOfTabGroup:identifier] ?: [NSColor systemBlueColor])
@@ -9470,6 +9475,8 @@ hidingToolbeltShouldResizeWindow:(BOOL)hidingToolbeltShouldResizeWindow
     NSMutableArray *parentIdentifiers = [NSMutableArray arrayWithCapacity:tabs.count];
     NSMutableArray<NSNumber *> *collapsedFlags = [NSMutableArray arrayWithCapacity:tabs.count];
     NSMutableArray<NSNumber *> *parentCollapsedFlags = [NSMutableArray arrayWithCapacity:tabs.count];
+    NSMutableArray *grandparentIdentifiers = [NSMutableArray arrayWithCapacity:tabs.count];
+    NSMutableArray<NSNumber *> *grandparentCollapsedFlags = [NSMutableArray arrayWithCapacity:tabs.count];
     NSMutableArray<NSTabViewItem *> *items = [NSMutableArray arrayWithCapacity:tabs.count];
     for (PTYTab *aTab in tabs) {
         NSTabViewItem *item = aTab.tabViewItem;
@@ -9477,15 +9484,24 @@ hidingToolbeltShouldResizeWindow:(BOOL)hidingToolbeltShouldResizeWindow
             continue;
         }
         NSString *parentID = aTab.nestedTabGroupParentID;
+        NSString *grandparentID = aTab.nestedTabGroupGrandparentID;
         [identifiers addObject:(aTab.tabGroupID ?: (id)[NSNull null])];
         [parentIdentifiers addObject:(parentID ?: (id)[NSNull null])];
-        // A tab is hidden when its group or its group's parent is collapsed.
+        [grandparentIdentifiers addObject:(grandparentID ?: (id)[NSNull null])];
+        // A tab is hidden when its group or a group enclosing it is collapsed.
         [collapsedFlags addObject:@(aTab.tabGroupHidden)];
         [parentCollapsedFlags addObject:@(parentID != nil && aTab.tabGroupParentCollapsed)];
+        [grandparentCollapsedFlags addObject:@(grandparentID != nil && aTab.tabGroupGrandparentCollapsed)];
         [items addObject:item];
     }
-    [control setTabGroupIdentifiers:identifiers parentIdentifiers:parentIdentifiers forTabViewItems:items];
-    [control setTabGroupCollapsedFlags:collapsedFlags parentCollapsedFlags:parentCollapsedFlags forTabViewItems:items];
+    [control setTabGroupIdentifiers:identifiers
+                  parentIdentifiers:parentIdentifiers
+             grandparentIdentifiers:grandparentIdentifiers
+                    forTabViewItems:items];
+    [control setTabGroupCollapsedFlags:collapsedFlags
+                  parentCollapsedFlags:parentCollapsedFlags
+             grandparentCollapsedFlags:grandparentCollapsedFlags
+                       forTabViewItems:items];
     // Every membership change passes through here, so this keeps tmux's copy current.
     for (TmuxController *controller in [self uniqueTmuxControllers]) {
         [controller saveTabGroups];
@@ -9535,7 +9551,7 @@ hidingToolbeltShouldResizeWindow:(BOOL)hidingToolbeltShouldResizeWindow
             gi.representedObject = @{ @"tab": tabViewItem, @"group": group.uniqueIdentifier };
             gi.target = self;
             // Sub-groups follow their parent, indented beneath it.
-            gi.indentationLevel = group.parentIdentifier.length > 0 ? 1 : 0;
+            gi.indentationLevel = [self depthOfTabGroup:group.uniqueIdentifier];
             gi.state = [group.uniqueIdentifier isEqualToString:theTab.tabGroupID] ? NSControlStateValueOn
                                                                                   : NSControlStateValueOff;
             [groupMenu addItem:gi];
@@ -9548,9 +9564,9 @@ hidingToolbeltShouldResizeWindow:(BOOL)hidingToolbeltShouldResizeWindow
     [rootMenu addItem:groupRoot];
     [rootMenu setSubmenu:groupMenu forItem:groupRoot];
 
-    // Nesting is one level deep, so only a tab in a top-level group can start a
+    // Groups nest at most three levels, so a tab in a third-level group can't start a
     // sub-group of it.
-    if (theTab.tabGroupID && theTab.tabGroupParentID.length == 0) {
+    if (theTab.canNestTabGroupBelowOwnGroup) {
         NSMenuItem *subgroupItem = [[[NSMenuItem alloc] initWithTitle:NSLocalizedStringWithDefaultValue(@"PseudoTerminal.MoveTabToNewSubgroup", nil, [NSBundle mainBundle], @"Move Tab to New Sub-group…", @"Menu item that creates a new tab group nested inside the tab’s current group and moves the tab into it")
                                                               action:@selector(addTabToNewSubgroup:)
                                                        keyEquivalent:@""] autorelease];
@@ -9612,7 +9628,7 @@ hidingToolbeltShouldResizeWindow:(BOOL)hidingToolbeltShouldResizeWindow
 
 - (void)addTabToNewSubgroup:(PTYTab *)theTab label:(NSString *)label {
     NSString *parentID = theTab.tabGroupID;
-    if (!theTab || parentID.length == 0 || theTab.tabGroupParentID.length > 0) {
+    if (!theTab.canNestTabGroupBelowOwnGroup) {
         return;
     }
     NSString *defaultName = label.length > 0 ? label : NSLocalizedStringWithDefaultValue(@"PseudoTerminal.Group", nil, [NSBundle mainBundle], @"Group", @"Default name for a new tab group");
@@ -9687,27 +9703,30 @@ hidingToolbeltShouldResizeWindow:(BOOL)hidingToolbeltShouldResizeWindow
     NSMutableArray<iTermTabGroup *> *result = [NSMutableArray array];
     NSMutableSet<NSString *> *seen = [NSMutableSet set];
     for (PTYTab *aTab in [self tabs]) {
-        NSString *gid = aTab.tabGroupID;
-        if (gid.length == 0) {
-            continue;
+        NSString *parentID = nil;
+        for (NSString *groupID in aTab.tabGroupPath) {
+            if (![seen containsObject:groupID]) {
+                [seen addObject:groupID];
+                [result addObject:[[[iTermTabGroup alloc] initWithUniqueIdentifier:groupID
+                                                                              name:([aTab nameOfTabGroup:groupID] ?: @"")
+                                                                             color:([aTab colorOfTabGroup:groupID] ?: [NSColor systemBlueColor])
+                                                                  parentIdentifier:parentID] autorelease]];
+            }
+            parentID = groupID;
         }
-        NSString *parentID = aTab.tabGroupParentID;
-        if (parentID.length > 0 && ![seen containsObject:parentID]) {
-            [seen addObject:parentID];
-            [result addObject:[[[iTermTabGroup alloc] initWithUniqueIdentifier:parentID
-                                                                          name:(aTab.tabGroupParentName ?: @"")
-                                                                         color:(aTab.tabGroupParentColor ?: [NSColor systemBlueColor])] autorelease]];
-        }
-        if ([seen containsObject:gid]) {
-            continue;
-        }
-        [seen addObject:gid];
-        [result addObject:[[[iTermTabGroup alloc] initWithUniqueIdentifier:gid
-                                                                      name:(aTab.tabGroupName ?: @"")
-                                                                     color:(aTab.tabGroupColor ?: [NSColor systemBlueColor])
-                                                          parentIdentifier:(parentID.length > 0 ? parentID : nil)] autorelease]];
     }
     return result;
+}
+
+// 0 for a top-level group, 1 for a sub-group, 2 for a sub-group of a sub-group.
+- (NSInteger)depthOfTabGroup:(NSString *)groupID {
+    for (PTYTab *aTab in [self tabs]) {
+        const NSUInteger i = [aTab.tabGroupPath indexOfObject:groupID];
+        if (i != NSNotFound) {
+            return i;
+        }
+    }
+    return 0;
 }
 
 - (void)removeTabFromGroup:(id)sender {
@@ -9761,6 +9780,16 @@ hidingToolbeltShouldResizeWindow:(BOOL)hidingToolbeltShouldResizeWindow
     NSColor *parentColor = [parentCarrier colorOfTabGroup:parentGroupID];
     const BOOL parentCollapsed = [parentCarrier isTabGroupCollapsed:parentGroupID];
     const BOOL parentPinned = parentCarrier.isPinned;
+    // When the parent is itself a sub-group, its parent becomes the new group's grandparent.
+    NSString *grandparentID = [parentCarrier parentIDOfTabGroup:parentGroupID];
+    if (grandparentID && [parentCarrier parentIDOfTabGroup:grandparentID]) {
+        // Groups nest at most three levels.
+        RLog(@"tabGroup: not nesting under %@, which is already three levels deep", parentGroupID);
+        return nil;
+    }
+    NSString *grandparentName = [parentCarrier nameOfTabGroup:grandparentID];
+    NSColor *grandparentColor = [parentCarrier colorOfTabGroup:grandparentID];
+    const BOOL grandparentCollapsed = [parentCarrier isTabGroupCollapsed:grandparentID];
 
     // Assigning a fresh id overwrites any prior membership, so a tab already in
     // a group is moved out of it and into the new one. The definition rides
@@ -9776,6 +9805,10 @@ hidingToolbeltShouldResizeWindow:(BOOL)hidingToolbeltShouldResizeWindow
             tab.tabGroupParentName = parentName;
             tab.tabGroupParentColor = parentColor;
             tab.tabGroupParentCollapsed = parentCollapsed;
+            tab.tabGroupGrandparentID = grandparentID;
+            tab.tabGroupGrandparentName = grandparentName;
+            tab.tabGroupGrandparentColor = grandparentColor;
+            tab.tabGroupGrandparentCollapsed = grandparentCollapsed;
             // A group must be entirely pinned or entirely unpinned, or it would
             // straddle the pinned boundary and split into two runs.
             if (tab.isPinned != parentPinned) {
@@ -9795,18 +9828,32 @@ hidingToolbeltShouldResizeWindow:(BOOL)hidingToolbeltShouldResizeWindow
     return gid;
 }
 
-// Parallel arrays of each tab's own group and its parent, for
+// Parallel arrays of each tab's own group, its parent and its grandparent, for
 // iTermTabGroupNesting and iTermTabGroupOrdering.
-- (void)getTabGroupIDs:(NSArray **)groupIDsOut parentIDs:(NSArray **)parentIDsOut {
-    NSArray<PTYTab *> *tabs = [self tabs];
+- (void)getTabGroupIDs:(NSArray **)groupIDsOut
+             parentIDs:(NSArray **)parentIDsOut
+        grandparentIDs:(NSArray **)grandparentIDsOut {
+    [PseudoTerminal getTabGroupIDs:groupIDsOut
+                         parentIDs:parentIDsOut
+                    grandparentIDs:grandparentIDsOut
+                           forTabs:[self tabs]];
+}
+
++ (void)getTabGroupIDs:(NSArray **)groupIDsOut
+             parentIDs:(NSArray **)parentIDsOut
+        grandparentIDs:(NSArray **)grandparentIDsOut
+               forTabs:(NSArray<PTYTab *> *)tabs {
     NSMutableArray *groupIDs = [NSMutableArray arrayWithCapacity:tabs.count];
     NSMutableArray *parentIDs = [NSMutableArray arrayWithCapacity:tabs.count];
+    NSMutableArray *grandparentIDs = [NSMutableArray arrayWithCapacity:tabs.count];
     for (PTYTab *tab in tabs) {
         [groupIDs addObject:(tab.tabGroupID ?: (id)[NSNull null])];
         [parentIDs addObject:(tab.nestedTabGroupParentID ?: (id)[NSNull null])];
+        [grandparentIDs addObject:(tab.nestedTabGroupGrandparentID ?: (id)[NSNull null])];
     }
     *groupIDsOut = groupIDs;
     *parentIDsOut = parentIDs;
+    *grandparentIDsOut = grandparentIDs;
 }
 
 // Why `groupID` can't be nested in `parentID` (nil: made top-level), or nil if
@@ -9814,11 +9861,13 @@ hidingToolbeltShouldResizeWindow:(BOOL)hidingToolbeltShouldResizeWindow
 - (NSString *)reasonTabGroup:(NSString *)groupID cannotMoveToParent:(NSString *)parentID {
     NSArray *groupIDs = nil;
     NSArray *parentIDs = nil;
-    [self getTabGroupIDs:&groupIDs parentIDs:&parentIDs];
+    NSArray *grandparentIDs = nil;
+    [self getTabGroupIDs:&groupIDs parentIDs:&parentIDs grandparentIDs:&grandparentIDs];
     return [iTermTabGroupNesting refusalReasonForNestingGroup:groupID
                                                       inGroup:parentID
                                                      groupIDs:groupIDs
-                                                    parentIDs:parentIDs];
+                                                    parentIDs:parentIDs
+                                               grandparentIDs:grandparentIDs];
 }
 
 // Make the existing group `groupID` a sub-group of the top-level group
@@ -9835,7 +9884,8 @@ hidingToolbeltShouldResizeWindow:(BOOL)hidingToolbeltShouldResizeWindow
     if (!order) {
         NSArray *groupIDs = nil;
         NSArray *parentIDs = nil;
-        [self getTabGroupIDs:&groupIDs parentIDs:&parentIDs];
+        NSArray *grandparentIDs = nil;
+        [self getTabGroupIDs:&groupIDs parentIDs:&parentIDs grandparentIDs:&grandparentIDs];
         NSArray<NSNumber *> *indexes = [iTermTabGroupNesting orderMovingGroup:groupID
                                                                      toParent:parentID
                                                                      groupIDs:groupIDs
@@ -9863,6 +9913,8 @@ hidingToolbeltShouldResizeWindow:(BOOL)hidingToolbeltShouldResizeWindow
             [tab clearTabGroupParent];
             continue;
         }
+        // The refusal check allows only a top-level parent.
+        [tab clearTabGroupGrandparent];
         tab.tabGroupParentID = parentID;
         tab.tabGroupParentName = [parentCarrier nameOfTabGroup:parentID];
         tab.tabGroupParentColor = [parentCarrier colorOfTabGroup:parentID];
@@ -9917,7 +9969,11 @@ hidingToolbeltShouldResizeWindow:(BOOL)hidingToolbeltShouldResizeWindow
               @"parentID": tab.tabGroupParentID ?: [NSNull null],
               @"parentName": tab.tabGroupParentName ?: [NSNull null],
               @"parentColor": tab.tabGroupParentColor ?: [NSNull null],
-              @"parentCollapsed": @(tab.tabGroupParentCollapsed) };
+              @"parentCollapsed": @(tab.tabGroupParentCollapsed),
+              @"grandparentID": tab.tabGroupGrandparentID ?: [NSNull null],
+              @"grandparentName": tab.tabGroupGrandparentName ?: [NSNull null],
+              @"grandparentColor": tab.tabGroupGrandparentColor ?: [NSNull null],
+              @"grandparentCollapsed": @(tab.tabGroupGrandparentCollapsed) };
 }
 
 // YES if `tab`'s current group is the one `snapshot` recorded (its group is
@@ -9959,6 +10015,11 @@ hidingToolbeltShouldResizeWindow:(BOOL)hidingToolbeltShouldResizeWindow
         tab.tabGroupParentName = [snapshot[@"parentName"] nilIfNull];
         tab.tabGroupParentColor = [snapshot[@"parentColor"] nilIfNull];
         tab.tabGroupParentCollapsed = [snapshot[@"parentCollapsed"] boolValue];
+        tab.tabGroupGrandparentID = [snapshot[@"grandparentID"] nilIfNull];
+        tab.tabGroupGrandparentName = [snapshot[@"grandparentName"] nilIfNull];
+        tab.tabGroupGrandparentColor = [snapshot[@"grandparentColor"] nilIfNull];
+        tab.tabGroupGrandparentCollapsed = [snapshot[@"grandparentCollapsed"] boolValue];
+        [self adoptCurrentGrandparentForTab:tab];
     }
     [self finalizeTabGroupMembershipChangeForTab:tab];
 }
@@ -9983,7 +10044,31 @@ hidingToolbeltShouldResizeWindow:(BOOL)hidingToolbeltShouldResizeWindow
     if (tab.tabGroupID && parentID && ![self canRestoreTabGroup:groupID inParent:parentID]) {
         [tab clearTabGroupParent];
     }
+    [self adoptCurrentGrandparentForTab:tab];
     [self finalizeTabGroupMembershipChangeForTab:tab];
+}
+
+// When another tab here carries `tab`'s parent group, that tab knows where the
+// parent sits now; adopt its parent as `tab`'s grandparent (or none).
+- (void)adoptCurrentGrandparentForTab:(PTYTab *)tab {
+    NSString *parentID = tab.nestedTabGroupParentID;
+    if (!parentID) {
+        return;
+    }
+    for (PTYTab *carrier in [self tabs]) {
+        if (carrier == tab || ![carrier isInTabGroup:parentID]) {
+            continue;
+        }
+        NSString *grandparentID = [carrier parentIDOfTabGroup:parentID];
+        [tab clearTabGroupGrandparent];
+        if (grandparentID) {
+            tab.tabGroupGrandparentID = grandparentID;
+            tab.tabGroupGrandparentName = [carrier nameOfTabGroup:grandparentID];
+            tab.tabGroupGrandparentColor = [carrier colorOfTabGroup:grandparentID];
+            tab.tabGroupGrandparentCollapsed = [carrier isTabGroupCollapsed:grandparentID];
+        }
+        return;
+    }
 }
 
 - (void)addTab:(PTYTab *)tab
@@ -10039,8 +10124,9 @@ deferringExpansion:(BOOL)deferExpansion {
 }
 
 // Whether a restored group may be nested in `parentID`: the parent must not
-// live in another window or be a sub-group here (an older iTerm2 may have
-// rearranged things while it was attached to tmux).
+// live in another window, and the result must not nest deeper than three
+// levels (an older iTerm2 may have rearranged things while it was attached to
+// tmux).
 - (BOOL)canRestoreTabGroup:(NSString *)groupID inParent:(NSString *)parentID {
     if ([parentID isEqualToString:groupID]) {
         return NO;
@@ -10051,26 +10137,34 @@ deferringExpansion:(BOOL)deferExpansion {
             return NO;
         }
     }
+    // Levels used above the group (the parent and what encloses it) and below it.
+    NSUInteger above = 1;
+    NSUInteger below = 0;
     for (PTYTab *aTab in [self tabs]) {
-        if ([aTab.tabGroupID isEqualToString:parentID] && aTab.nestedTabGroupParentID) {
-            DLog(@"Not nesting group %@ in %@, which is a sub-group", groupID, parentID);
-            return NO;
+        NSArray<NSString *> *path = aTab.tabGroupPath;
+        const NSUInteger parentIndex = [path indexOfObject:parentID];
+        if (parentIndex != NSNotFound && ![path containsObject:groupID]) {
+            above = MAX(above, parentIndex + 1);
         }
-        if ([aTab.tabGroupParentID isEqualToString:groupID]) {
-            DLog(@"Not nesting group %@ in %@ because it has sub-groups", groupID, parentID);
-            return NO;
+        const NSUInteger groupIndex = [path indexOfObject:groupID];
+        if (groupIndex != NSNotFound) {
+            below = MAX(below, path.count - 1 - groupIndex);
         }
+    }
+    if (above + 1 + below > 3) {
+        DLog(@"Not nesting group %@ in %@: it would be more than three levels deep", groupID, parentID);
+        return NO;
     }
     return YES;
 }
 
 - (void)settleTabGroupsAfterDeferredExpansion {
     PTYTab *current = self.currentTab;
-    // The outermost collapsed group that hides the active tab: its parent, if
-    // that is collapsed, else its own group.
-    NSString *parentID = current.nestedTabGroupParentID;
-    NSString *groupID = (parentID && current.tabGroupParentCollapsed) ? parentID : current.tabGroupID;
-    if (groupID.length > 0 && [current isTabGroupCollapsed:groupID]) {
+    // The outermost collapsed group that hides the active tab.
+    NSString *groupID = [current.tabGroupPath objectPassingTest:^BOOL(NSString *candidate, NSUInteger index, BOOL *stop) {
+        return [current isTabGroupCollapsed:candidate];
+    }];
+    if (groupID.length > 0) {
         // Keep the group collapsed by moving the selection out of it, as collapsing it by hand
         // would. If there's nowhere to move it, the group stays expanded.
         for (PTYTab *member in [self tabsInGroup:groupID]) {
@@ -10330,13 +10424,14 @@ deferringExpansion:(BOOL)deferExpansion {
     if (insideGroup.length > 0) {
         resolved = insideGroup;
     } else {
-        NSMutableArray *order = [NSMutableArray arrayWithCapacity:tabs.count];
-        NSMutableArray *parents = [NSMutableArray arrayWithCapacity:tabs.count];
-        for (PTYTab *tab in tabs) {
-            [order addObject:(tab.tabGroupID ?: (id)[NSNull null])];
-            [parents addObject:(tab.nestedTabGroupParentID ?: (id)[NSNull null])];
-        }
-        resolved = [iTermTabGroupContiguity resolvedGroupForTabAt:index order:order parents:parents];
+        NSArray *order = nil;
+        NSArray *parents = nil;
+        NSArray *grandparents = nil;
+        [self getTabGroupIDs:&order parentIDs:&parents grandparentIDs:&grandparents];
+        resolved = [iTermTabGroupContiguity resolvedGroupForTabAt:index
+                                                            order:order
+                                                          parents:parents
+                                                     grandparents:grandparents];
     }
     if (resolved == droppedTab.tabGroupID || [resolved isEqualToString:droppedTab.tabGroupID]) {
         return;
@@ -10366,38 +10461,19 @@ deferringExpansion:(BOOL)deferExpansion {
         [tab clearTabGroupParent];
         return;
     }
-    // The tab may have just moved into the group that was its parent (it left a
+    // The tab may have just moved into a group that enclosed it (it left a
     // sub-group); then it carries that group's definition itself.
-    if ([tab.tabGroupParentID isEqualToString:gid]) {
-        tab.tabGroupName = tab.tabGroupParentName;
-        tab.tabGroupColor = tab.tabGroupParentColor;
-        tab.tabGroupCollapsed = tab.tabGroupParentCollapsed;
-        [tab clearTabGroupParent];
+    if ([tab.tabGroupParentID isEqualToString:gid] || [tab.nestedTabGroupGrandparentID isEqualToString:gid]) {
+        [self copyTabGroup:gid definitionFrom:tab to:tab];
     }
     for (PTYTab *member in [self tabs]) {
         if (member == tab || ![member isInTabGroup:gid]) {
             continue;
         }
-        if ([member.tabGroupID isEqualToString:gid]) {
-            tab.tabGroupName = member.tabGroupName;
-            tab.tabGroupColor = member.tabGroupColor;
-            // Adopt the group's collapsed state so a tab joining a collapsed
-            // group matches its siblings. The invariant is restored afterward:
-            // if the joining tab is the active one, PseudoTerminal expands it.
-            tab.tabGroupCollapsed = member.tabGroupCollapsed;
-            // The group's parent (if it is a sub-group) rides along with it.
-            tab.tabGroupParentID = member.tabGroupParentID;
-            tab.tabGroupParentName = member.tabGroupParentName;
-            tab.tabGroupParentColor = member.tabGroupParentColor;
-            tab.tabGroupParentCollapsed = member.tabGroupParentCollapsed;
-        } else {
-            // `member` is in a sub-group of `gid`: the tab joins `gid` directly,
-            // which is top-level (nesting is one level deep).
-            tab.tabGroupName = member.tabGroupParentName;
-            tab.tabGroupColor = member.tabGroupParentColor;
-            tab.tabGroupCollapsed = member.tabGroupParentCollapsed;
-            [tab clearTabGroupParent];
-        }
+        // Adopt the group's definition, its collapsed state (so a tab joining a
+        // collapsed group matches its siblings; if the joining tab is the active
+        // one, PseudoTerminal expands it afterward), and the groups enclosing it.
+        [self copyTabGroup:gid definitionFrom:member to:tab];
         // A group must be entirely pinned or entirely unpinned, or it would
         // straddle the pinned/unpinned boundary and become non-contiguous
         // (pinned tabs live in the front zone). Match the joining tab's pinned
@@ -10408,25 +10484,61 @@ deferringExpansion:(BOOL)deferExpansion {
         }
         return;
     }
-    // The tab is its group's only member, so it defines that group. If the group
-    // is a sub-group, the parent's definition may still ride other tabs (its
-    // direct members or other sub-groups) and those are current: adopt it, so a
-    // parent renamed or recolored meanwhile doesn't come back stale.
-    NSString *parentID = tab.tabGroupParentID;
-    if (parentID.length == 0) {
-        return;
+    // The tab is its group's only member, so it defines that group. The
+    // definitions of the groups enclosing it may still ride other tabs (their
+    // direct members or other sub-groups) and those are current: adopt them, so
+    // a parent renamed or recolored meanwhile doesn't come back stale.
+    BOOL matchedPinning = NO;
+    for (NSString *ancestorID in [tab.tabGroupPath arrayByRemovingLastObject]) {
+        for (PTYTab *carrier in [self tabs]) {
+            if (carrier == tab || ![carrier isInTabGroup:ancestorID]) {
+                continue;
+            }
+            [tab setName:[carrier nameOfTabGroup:ancestorID] ofTabGroup:ancestorID];
+            [tab setColor:[carrier colorOfTabGroup:ancestorID] ofTabGroup:ancestorID];
+            [tab setCollapsed:[carrier isTabGroupCollapsed:ancestorID] ofTabGroup:ancestorID];
+            if (!matchedPinning && tab.isPinned != carrier.isPinned) {
+                tab.pinned = carrier.isPinned;
+            }
+            matchedPinning = YES;
+            break;
+        }
     }
-    for (PTYTab *carrier in [self tabs]) {
-        if (carrier == tab || ![carrier isInTabGroup:parentID]) {
-            continue;
-        }
-        tab.tabGroupParentName = [carrier nameOfTabGroup:parentID];
-        tab.tabGroupParentColor = [carrier colorOfTabGroup:parentID];
-        tab.tabGroupParentCollapsed = [carrier isTabGroupCollapsed:parentID];
-        if (tab.isPinned != carrier.isPinned) {
-            tab.pinned = carrier.isPinned;
-        }
-        return;
+}
+
+// Make `tab` a member of `groupID` as `carrier` (which is in that group,
+// directly or through a sub-group) describes it: the group's name, color and
+// collapsed state, and the parent and grandparent enclosing it. `carrier` may be
+// `tab` itself, when the tab moves up into a group that enclosed it.
+- (void)copyTabGroup:(NSString *)groupID definitionFrom:(PTYTab *)carrier to:(PTYTab *)tab {
+    NSString *name = [carrier nameOfTabGroup:groupID];
+    NSColor *color = [carrier colorOfTabGroup:groupID];
+    const BOOL collapsed = [carrier isTabGroupCollapsed:groupID];
+    NSString *parentID = [carrier parentIDOfTabGroup:groupID];
+    NSString *parentName = [carrier nameOfTabGroup:parentID];
+    NSColor *parentColor = [carrier colorOfTabGroup:parentID];
+    const BOOL parentCollapsed = [carrier isTabGroupCollapsed:parentID];
+    NSString *grandparentID = [carrier parentIDOfTabGroup:parentID];
+    NSString *grandparentName = [carrier nameOfTabGroup:grandparentID];
+    NSColor *grandparentColor = [carrier colorOfTabGroup:grandparentID];
+    const BOOL grandparentCollapsed = [carrier isTabGroupCollapsed:grandparentID];
+
+    tab.tabGroupID = groupID;
+    tab.tabGroupName = name;
+    tab.tabGroupColor = color;
+    tab.tabGroupCollapsed = collapsed;
+    [tab clearTabGroupParent];
+    if (parentID) {
+        tab.tabGroupParentID = parentID;
+        tab.tabGroupParentName = parentName;
+        tab.tabGroupParentColor = parentColor;
+        tab.tabGroupParentCollapsed = parentCollapsed;
+    }
+    if (parentID && grandparentID) {
+        tab.tabGroupGrandparentID = grandparentID;
+        tab.tabGroupGrandparentName = grandparentName;
+        tab.tabGroupGrandparentColor = grandparentColor;
+        tab.tabGroupGrandparentCollapsed = grandparentCollapsed;
     }
 }
 
@@ -10816,11 +10928,11 @@ deferringExpansion:(BOOL)deferExpansion {
     if (tab.tabGroupID.length == 0) {
         return;
     }
-    if (tab.tabGroupParentID.length > 0 && tab.tabGroupParentCollapsed) {
-        [self expandTabGroup:tab.tabGroupParentID];
-    }
-    if (tab.tabGroupCollapsed) {
-        [self expandTabGroup:tab.tabGroupID];
+    // Outermost first, so expanding an enclosing group doesn't select into a still-collapsed inner one.
+    for (NSString *groupID in tab.tabGroupPath) {
+        if ([tab isTabGroupCollapsed:groupID]) {
+            [self expandTabGroup:groupID];
+        }
     }
 }
 
@@ -10851,7 +10963,7 @@ deferringExpansion:(BOOL)deferExpansion {
     // Every group, parents included (a parent may have no direct members).
     NSMutableArray<NSString *> *groupIDs = [NSMutableArray array];
     for (PTYTab *tab in [self tabs]) {
-        for (NSString *gid in @[ tab.tabGroupParentID ?: @"", tab.tabGroupID ?: @"" ]) {
+        for (NSString *gid in tab.tabGroupPath) {
             if (gid.length > 0 && ![processed containsObject:gid]) {
                 [processed addObject:gid];
                 [groupIDs addObject:gid];
@@ -10919,11 +11031,28 @@ deferringExpansion:(BOOL)deferExpansion {
 
 - (void)ungroupTabGroup:(id)sender {
     NSString *groupID = [sender representedObject];
-    for (PTYTab *member in [self tabsInGroup:groupID]) {
-        // Dissolving a sub-group leaves its tabs in the parent group; dissolving
-        // a top-level group ungroups every tab in it, its sub-groups' included.
-        member.tabGroupID = [member.tabGroupID isEqualToString:groupID] ? member.tabGroupParentID : nil;
-        [self reconcileTabGroupDefinitionForTab:member];
+    NSArray<PTYTab *> *members = [self tabsInGroup:groupID];
+    if ([self parentIDOfTabGroup:groupID] == nil) {
+        // Dissolving a top-level group ungroups every tab in it, its sub-groups' included.
+        for (PTYTab *member in members) {
+            member.tabGroupID = nil;
+            [self reconcileTabGroupDefinitionForTab:member];
+        }
+    } else {
+        // Dissolving a sub-group leaves its direct tabs in the parent group, and
+        // its own sub-groups move up to become the parent's sub-groups. Shift
+        // those first so the direct tabs reconcile against current definitions.
+        for (PTYTab *member in members) {
+            if (![member.tabGroupID isEqualToString:groupID]) {
+                [member shiftTabGroupAncestorsUp];
+            }
+        }
+        for (PTYTab *member in members) {
+            if ([member.tabGroupID isEqualToString:groupID]) {
+                member.tabGroupID = member.tabGroupParentID;
+                [self reconcileTabGroupDefinitionForTab:member];
+            }
+        }
     }
     [self updateTabColors];
     [self tabsDidReorder];
@@ -10956,9 +11085,15 @@ deferringExpansion:(BOOL)deferExpansion {
     if ([self parentIDOfTabGroup:groupID]) {
         // A sub-group saved without its parent restores as a top-level group.
         // Keeping the parent would recreate it, so its id would live in two
-        // windows.
+        // windows. Its own sub-groups keep it as their parent and lose only
+        // the grandparent.
+        NSArray<NSDictionary *> *tabArrangements = arrangement[TERMINAL_ARRANGEMENT_TABS];
+        const BOOL matchesMembers = tabArrangements.count == members.count;
         NSMutableDictionary *temp = [[arrangement mutableCopy] autorelease];
-        temp[TERMINAL_ARRANGEMENT_TABS] = [arrangement[TERMINAL_ARRANGEMENT_TABS] mapWithBlock:^id(NSDictionary *tabArrangement) {
+        temp[TERMINAL_ARRANGEMENT_TABS] = [tabArrangements mapEnumeratedWithBlock:^id(NSUInteger i, NSDictionary *tabArrangement, BOOL *stop) {
+            if (matchesMembers && ![members[i].tabGroupID isEqualToString:groupID]) {
+                return [PTYTab arrangementRemovingTabGroupGrandparent:tabArrangement];
+            }
             return [PTYTab arrangementRemovingTabGroupParent:tabArrangement];
         }];
         arrangement = temp;
@@ -11019,19 +11154,24 @@ deferringExpansion:(BOOL)deferExpansion {
                     if (aTab.tabGroupParentID.length > 0) {
                         [aTab setPinned:member.isPinned];
                     }
-                } else {
+                } else if ([member.tabGroupParentID isEqualToString:groupID]) {
                     // A member of one of the duplicated parent's sub-groups: it
                     // goes in a copy of that sub-group, under the new parent.
-                    NSString *subgroupID = copiedSubgroupIDs[member.tabGroupID];
-                    if (!subgroupID) {
-                        subgroupID = [[NSUUID UUID] UUIDString];
-                        copiedSubgroupIDs[member.tabGroupID] = subgroupID;
-                    }
-                    aTab.tabGroupID = subgroupID;
+                    aTab.tabGroupID = [self copiedTabGroupID:member.tabGroupID in:copiedSubgroupIDs];
                     aTab.tabGroupParentID = newID;
                     aTab.tabGroupParentName = newName;
                     aTab.tabGroupParentColor = newColor;
                     aTab.tabGroupParentCollapsed = NO;
+                } else {
+                    // A member of a sub-group of a sub-group: copies of both,
+                    // under the new group.
+                    aTab.tabGroupID = [self copiedTabGroupID:member.tabGroupID in:copiedSubgroupIDs];
+                    aTab.tabGroupParentID = [self copiedTabGroupID:member.tabGroupParentID in:copiedSubgroupIDs];
+                    aTab.tabGroupParentCollapsed = NO;
+                    aTab.tabGroupGrandparentID = newID;
+                    aTab.tabGroupGrandparentName = newName;
+                    aTab.tabGroupGrandparentColor = newColor;
+                    aTab.tabGroupGrandparentCollapsed = NO;
                 }
                 // Start expanded (the copy inherited the source's collapsed flag)
                 // so the freshly-selected copy never sits inside a collapsed group.
@@ -11042,6 +11182,16 @@ deferringExpansion:(BOOL)deferExpansion {
     }];
     [self updateTabColors];
     [self tabsDidReorder];  // enforce contiguity so the copies form one block
+}
+
+// A fresh id standing for `groupID` in a duplicate, the same one each time it is asked for.
+- (NSString *)copiedTabGroupID:(NSString *)groupID in:(NSMutableDictionary<NSString *, NSString *> *)copiedIDs {
+    NSString *copiedID = copiedIDs[groupID];
+    if (!copiedID) {
+        copiedID = [[NSUUID UUID] UUIDString];
+        copiedIDs[groupID] = copiedID;
+    }
+    return copiedID;
 }
 
 - (void)closeTabGroup:(id)sender {
@@ -11136,16 +11286,16 @@ deferringExpansion:(BOOL)deferExpansion {
 // pinned tabs keep a stable prefix, and each group's members are compacted
 // within the pinned/unpinned class of their first member.
 - (NSArray<PTYTab *> *)canonicalTabOrderFor:(NSArray<PTYTab *> *)proposed {
-    NSMutableArray *groupIDs = [NSMutableArray arrayWithCapacity:proposed.count];
-    NSMutableArray *parentIDs = [NSMutableArray arrayWithCapacity:proposed.count];
-    NSMutableArray<NSNumber *> *pinned = [NSMutableArray arrayWithCapacity:proposed.count];
-    for (PTYTab *tab in proposed) {
-        [groupIDs addObject:(tab.tabGroupID ?: (id)[NSNull null])];
-        [parentIDs addObject:(tab.nestedTabGroupParentID ?: (id)[NSNull null])];
-        [pinned addObject:@(tab.isPinned)];
-    }
+    NSArray *groupIDs = nil;
+    NSArray *parentIDs = nil;
+    NSArray *grandparentIDs = nil;
+    [PseudoTerminal getTabGroupIDs:&groupIDs parentIDs:&parentIDs grandparentIDs:&grandparentIDs forTabs:proposed];
+    NSArray<NSNumber *> *pinned = [proposed mapWithBlock:^id(PTYTab *tab) {
+        return @(tab.isPinned);
+    }];
     NSArray<NSNumber *> *order = [iTermTabGroupOrdering canonicalOrderForGroupIDs:groupIDs
                                                                         parentIDs:parentIDs
+                                                                   grandparentIDs:grandparentIDs
                                                                            pinned:pinned];
     NSMutableArray<PTYTab *> *result = [NSMutableArray arrayWithCapacity:proposed.count];
     for (NSNumber *index in order) {
@@ -15880,9 +16030,8 @@ typedef NS_ENUM(NSUInteger, iTermBroadcastCommand) {
     } else if ([item action] == @selector(addTabToNewGroupAction:)) {
         result = [self currentTab] != nil;
     } else if ([item action] == @selector(addTabToNewSubgroupAction:)) {
-        // Nesting is one level deep, so only a tab in a top-level group qualifies.
-        PTYTab *tab = [self currentTab];
-        result = tab.tabGroupID != nil && tab.tabGroupParentID.length == 0;
+        // Groups nest at most three levels, so a tab in a third-level group doesn't qualify.
+        result = [self currentTab].canNestTabGroupBelowOwnGroup;
     } else if ([item action] == @selector(removeTabFromGroupAction:)) {
         result = [self currentTab].tabGroupID != nil;
     } else if ([item action] == @selector(toggleBroadcastingToCurrentSession:)) {

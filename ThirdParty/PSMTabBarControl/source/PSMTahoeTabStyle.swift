@@ -246,7 +246,11 @@ class PSMTahoeTabStyle: NSObject, PSMTabStyle {
         result.size = _closeButton?.size ?? NSZeroSize
         result.origin.x = cellFrame.origin.x + kSPMTabBarCellInternalXMargin
         result.origin.y = cellFrame.origin.y + floor((cellFrame.size.height - result.size.height) / 2.0)
-        
+        // drawInterior puts the button after the tree indent, so clicks must land there too.
+        if treeMode {
+            result.origin.x += iTermTreeTabs.indent(for: cell)
+        }
+
         return result
     }
     

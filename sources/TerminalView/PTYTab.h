@@ -152,12 +152,22 @@ typedef NS_ENUM(NSInteger, iTermHiddenFloatingPanesActivity) {
 @property (nonatomic, copy) NSString *tabGroupParentName;
 @property (nonatomic, copy) NSColor *tabGroupParentColor;
 @property (nonatomic) BOOL tabGroupParentCollapsed;
+// When the parent group is itself a sub-group, the definition of its parent.
+// That makes three levels: grandparent › parent › tabGroupID, the deepest
+// allowed. Like the parent fields, these ride every tab below the grandparent.
+// Meaningful only when tabGroupParentID is set.
+@property (nonatomic, copy) NSString *tabGroupGrandparentID;
+@property (nonatomic, copy) NSString *tabGroupGrandparentName;
+@property (nonatomic, copy) NSColor *tabGroupGrandparentColor;
+@property (nonatomic) BOOL tabGroupGrandparentCollapsed;
+// tabGroupGrandparentID when nestedTabGroupParentID is set, else nil.
+@property (nonatomic, readonly) NSString *nestedTabGroupGrandparentID;
 // tabGroupParentID when the tab is grouped and its group is a sub-group, else
 // nil. Use this, not tabGroupParentID, wherever a stale parent on an ungrouped
 // tab must not count.
 @property (nonatomic, readonly) NSString *nestedTabGroupParentID;
-// The outermost group this tab belongs to: its parent group if it is in a
-// sub-group, else tabGroupID.
+// The outermost group this tab belongs to: its grandparent or parent group if
+// it is in a sub-group, else tabGroupID.
 @property (nonatomic, readonly) NSString *tabGroupTopLevelID;
 // YES if the tab belongs to `groupID` directly or through a sub-group of it.
 - (BOOL)isInTabGroup:(NSString *)groupID;
@@ -172,8 +182,19 @@ typedef NS_ENUM(NSInteger, iTermHiddenFloatingPanesActivity) {
 - (void)setName:(NSString *)name ofTabGroup:(NSString *)groupID;
 - (void)setColor:(NSColor *)color ofTabGroup:(NSString *)groupID;
 - (void)setCollapsed:(BOOL)collapsed ofTabGroup:(NSString *)groupID;
-// Clear the parent-group fields (the tab's group becomes top-level).
+// Clear the parent- and grandparent-group fields (the tab's group becomes top-level).
 - (void)clearTabGroupParent;
+// The groups this tab is in, outermost first: @[] when ungrouped, up to
+// @[grandparent, parent, tabGroupID].
+@property (nonatomic, readonly) NSArray<NSString *> *tabGroupPath;
+// The parent of `groupID` as carried by this tab (nil if top-level or the tab is not in it).
+- (NSString *)parentIDOfTabGroup:(NSString *)groupID;
+// YES if the tab's group can get a sub-group: groups nest at most three levels.
+@property (nonatomic, readonly) BOOL canNestTabGroupBelowOwnGroup;
+// Clear only the grandparent-group fields (the tab's group becomes a sub-group of a top-level group).
+- (void)clearTabGroupGrandparent;
+// The parent group is dissolved: the grandparent becomes the parent.
+- (void)shiftTabGroupAncestorsUp;
 @property(nonatomic, readonly) NSString *title;  // the effective title
 @property (nonatomic, readonly) iTermVariableScope<iTermTabScope> *variablesScope;
 @property(nonatomic, readonly) iTermMetalUnavailableReason metalUnavailableReason;
@@ -239,6 +260,7 @@ typedef NS_ENUM(NSInteger, iTermHiddenFloatingPanesActivity) {
 // The tab arrangement without its tab group parent, so its group restores as a
 // top-level group.
 + (NSDictionary *)arrangementRemovingTabGroupParent:(NSDictionary *)arrangement;
++ (NSDictionary *)arrangementRemovingTabGroupGrandparent:(NSDictionary *)arrangement;
 
 + (NSDictionary *)arrangementForSessionWithGUID:(NSString *)sessionGUID
                                   inArrangement:(NSDictionary *)arrangement;

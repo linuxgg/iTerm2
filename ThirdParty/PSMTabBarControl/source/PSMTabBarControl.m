@@ -2184,6 +2184,27 @@ static CAShapeLayer *PSMMaskShapeForPath(NSBezierPath *path, NSRect subviewFrame
 // `currentPath`, so a run entering a sub-group gets the sub-group's chip (and,
 // when it also enters the parent, the parent's chip first). A sub-group's chip
 // is hidden when the cell that opens it sits in a collapsed parent.
+// Whether the group at `level` of `cell`'s path (outermost is 0) is collapsed,
+// from the ancestor flags the tab cell carries. The cell's own group is not an
+// ancestor and always answers NO.
+static BOOL PSMCellAncestorIsCollapsed(PSMTabBarCell *cell, NSUInteger level) {
+    const NSUInteger depth = cell.tabGroupPath.count;
+    if (depth == 3) {
+        return level == 0 ? cell.isTabGroupGrandparentCollapsed : (level == 1 && cell.isTabGroupParentCollapsed);
+    }
+    return depth == 2 && level == 0 && cell.isTabGroupParentCollapsed;
+}
+
+// Whether a chip at `level` of `cell`'s path is hidden: some group enclosing it is collapsed.
+static BOOL PSMCellHidesChipAtLevel(PSMTabBarCell *cell, NSUInteger level) {
+    for (NSUInteger k = 0; k < level; k++) {
+        if (PSMCellAncestorIsCollapsed(cell, k)) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
 static void PSMAppendChipsForPath(NSArray<NSString *> *path,
                                   NSArray<NSString *> *currentPath,
                                   PSMTabBarCell *cell,
@@ -2200,7 +2221,10 @@ static void PSMAppendChipsForPath(NSArray<NSString *> *path,
         [chip setTabGroupIdentifier:path[level]];
         if (level > 0) {
             [chip setTabGroupParentIdentifier:path[level - 1]];
-            [chip setIsCollapsedHidden:cell.isTabGroupParentCollapsed];
+            [chip setIsCollapsedHidden:PSMCellHidesChipAtLevel(cell, level)];
+        }
+        if (level > 1) {
+            [chip setTabGroupGrandparentIdentifier:path[level - 2]];
         }
         [result addObject:chip];
     }
@@ -5043,6 +5067,16 @@ static CFAbsoluteTime gDragMoveFirstTime = 0;
 - (void)setTabGroupIdentifiers:(NSArray *)identifiers
              parentIdentifiers:(NSArray *)parentIdentifiers
                forTabViewItems:(NSArray<NSTabViewItem *> *)tabViewItems {
+    [self setTabGroupIdentifiers:identifiers
+               parentIdentifiers:parentIdentifiers
+          grandparentIdentifiers:nil
+                 forTabViewItems:tabViewItems];
+}
+
+- (void)setTabGroupIdentifiers:(NSArray *)identifiers
+             parentIdentifiers:(NSArray *)parentIdentifiers
+        grandparentIdentifiers:(NSArray *)grandparentIdentifiers
+               forTabViewItems:(NSArray<NSTabViewItem *> *)tabViewItems {
     // Match strictly by tab view item: a cell whose item is not listed (or a
     // tab whose cell is absent, e.g. the dragged tab mid-drag) is left alone.
     // Re-derive chips and relayout at most once, however many memberships
@@ -5053,11 +5087,17 @@ static CFAbsoluteTime gDragMoveFirstTime = 0;
     NSMapTable *parentByItem = [NSMapTable mapTableWithKeyOptions:(NSMapTableObjectPointerPersonality |
                                                                    NSMapTableStrongMemory)
                                                      valueOptions:NSMapTableStrongMemory];
+    NSMapTable *grandparentByItem = [NSMapTable mapTableWithKeyOptions:(NSMapTableObjectPointerPersonality |
+                                                                        NSMapTableStrongMemory)
+                                                          valueOptions:NSMapTableStrongMemory];
     const NSUInteger count = MIN(identifiers.count, tabViewItems.count);
     for (NSUInteger i = 0; i < count; i++) {
         [gidByItem setObject:identifiers[i] forKey:tabViewItems[i]];
         if (i < parentIdentifiers.count) {
             [parentByItem setObject:parentIdentifiers[i] forKey:tabViewItems[i]];
+        }
+        if (i < grandparentIdentifiers.count) {
+            [grandparentByItem setObject:grandparentIdentifiers[i] forKey:tabViewItems[i]];
         }
     }
     BOOL changed = NO;
@@ -5089,6 +5129,17 @@ static CFAbsoluteTime gDragMoveFirstTime = 0;
                 changed = YES;
             }
         }
+        id grandparentValue = [grandparentByItem objectForKey:item];
+        if (grandparentValue) {
+            NSString *grandparent = [grandparentValue isKindOfClass:[NSString class]] ? grandparentValue : nil;
+            if (cell.tabGroupGrandparentIdentifier != grandparent &&
+                ![cell.tabGroupGrandparentIdentifier isEqualToString:grandparent]) {
+                RLog(@"tabGroup: cell %p grandparent group %@ -> %@",
+                     cell, cell.tabGroupGrandparentIdentifier, grandparent);
+                cell.tabGroupGrandparentIdentifier = grandparent;
+                changed = YES;
+            }
+        }
     }
     if (changed) {
         const NSUInteger cellCountBefore = _cells.count;
@@ -5117,6 +5168,16 @@ static CFAbsoluteTime gDragMoveFirstTime = 0;
 - (void)setTabGroupCollapsedFlags:(NSArray<NSNumber *> *)flags
              parentCollapsedFlags:(NSArray<NSNumber *> *)parentFlags
                   forTabViewItems:(NSArray<NSTabViewItem *> *)tabViewItems {
+    [self setTabGroupCollapsedFlags:flags
+               parentCollapsedFlags:parentFlags
+          grandparentCollapsedFlags:nil
+                    forTabViewItems:tabViewItems];
+}
+
+- (void)setTabGroupCollapsedFlags:(NSArray<NSNumber *> *)flags
+             parentCollapsedFlags:(NSArray<NSNumber *> *)parentFlags
+        grandparentCollapsedFlags:(NSArray<NSNumber *> *)grandparentFlags
+                  forTabViewItems:(NSArray<NSTabViewItem *> *)tabViewItems {
     // Mirror -setTabGroupIdentifiers:forTabViewItems:: match strictly by tab
     // view item and relayout at most once. Collapse doesn't change chip
     // derivation (that depends only on the group identifiers), so no
@@ -5127,11 +5188,17 @@ static CFAbsoluteTime gDragMoveFirstTime = 0;
     NSMapTable *parentFlagByItem = [NSMapTable mapTableWithKeyOptions:(NSMapTableObjectPointerPersonality |
                                                                        NSMapTableStrongMemory)
                                                          valueOptions:NSMapTableStrongMemory];
+    NSMapTable *grandparentFlagByItem = [NSMapTable mapTableWithKeyOptions:(NSMapTableObjectPointerPersonality |
+                                                                            NSMapTableStrongMemory)
+                                                              valueOptions:NSMapTableStrongMemory];
     const NSUInteger count = MIN(flags.count, tabViewItems.count);
     for (NSUInteger i = 0; i < count; i++) {
         [flagByItem setObject:flags[i] forKey:tabViewItems[i]];
         if (i < parentFlags.count) {
             [parentFlagByItem setObject:parentFlags[i] forKey:tabViewItems[i]];
+        }
+        if (i < grandparentFlags.count) {
+            [grandparentFlagByItem setObject:grandparentFlags[i] forKey:tabViewItems[i]];
         }
     }
     BOOL changed = NO;
@@ -5154,6 +5221,11 @@ static CFAbsoluteTime gDragMoveFirstTime = 0;
             cell.isTabGroupParentCollapsed = parentValue.boolValue;
             changed = YES;
         }
+        NSNumber *grandparentValue = [grandparentFlagByItem objectForKey:item];
+        if (grandparentValue && cell.isTabGroupGrandparentCollapsed != grandparentValue.boolValue) {
+            cell.isTabGroupGrandparentCollapsed = grandparentValue.boolValue;
+            changed = YES;
+        }
     }
     if ([self syncSubgroupChipVisibility]) {
         changed = YES;
@@ -5167,9 +5239,9 @@ static CFAbsoluteTime gDragMoveFirstTime = 0;
     }
 }
 
-// A sub-group's chip is hidden exactly when its parent is collapsed, which the
-// sub-group's tab cells record in isTabGroupParentCollapsed. Returns YES if any
-// chip changed.
+// A sub-group's chip is hidden exactly when a group enclosing it is collapsed,
+// which the tab cells below it record in their ancestor flags. Returns YES if
+// any chip changed.
 - (BOOL)syncSubgroupChipVisibility {
     BOOL changed = NO;
     for (NSInteger i = 0; i < (NSInteger)_cells.count; i++) {
@@ -5180,11 +5252,15 @@ static CFAbsoluteTime gDragMoveFirstTime = 0;
         BOOL hidden = chip.isCollapsedHidden;
         for (NSInteger j = i + 1; j < (NSInteger)_cells.count; j++) {
             PSMTabBarCell *c = _cells[j];
-            if (c.isPlaceholder) {
+            // A deeper sub-group's chip can come between this chip and its first tab.
+            if (c.isPlaceholder || (c.isTabGroupChip && [c continuesRunOfTabGroup:chip.tabGroupIdentifier])) {
                 continue;
             }
-            if (!c.isTabGroupChip && [c.tabGroupIdentifier isEqualToString:chip.tabGroupIdentifier]) {
-                hidden = c.isTabGroupParentCollapsed;
+            if (!c.isTabGroupChip && [c isInTabGroup:chip.tabGroupIdentifier]) {
+                const NSUInteger level = [c.tabGroupPath indexOfObject:chip.tabGroupIdentifier];
+                if (level != NSNotFound) {
+                    hidden = PSMCellHidesChipAtLevel(c, level);
+                }
             }
             break;
         }
@@ -5296,7 +5372,7 @@ static NSRect PSMRunUnionRect(NSRect a, NSRect b) {
             PSMTabBarCell *c = cells[j];
             // A sub-group's chip inside this run belongs to the run's extent
             // (when visible); its tabs follow and are members via their parent.
-            if (c.isTabGroupChip && [c.tabGroupParentIdentifier isEqualToString:gid] &&
+            if (c.isTabGroupChip && [c continuesRunOfTabGroup:gid] &&
                 !c.isInOverflowMenu) {
                 if (!c.isCollapsedHidden && NSWidth(c.frame) > 0) {
                     tabsRect = any ? PSMRunUnionRect(tabsRect, rect(c)) : rect(c);

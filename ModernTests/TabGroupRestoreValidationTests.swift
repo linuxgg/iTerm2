@@ -4,7 +4,8 @@
 //
 //  A tab restored after the fact (undo close, or a workgroup reverting its
 //  entry tab) brings back the group it was in then. Things may have changed
-//  since: its parent may now be nested in another group or live in another
+//  since: its parent may now be nested in another group (fine up to three
+//  levels deep) or live in another
 //  window, its group may have moved to another window, or its parent may have
 //  been renamed. The restore keeps only what's still valid.
 //
@@ -65,12 +66,23 @@ final class TabGroupRestoreValidationTests: XCTestCase {
         return (terminal, tabs[0], tabs[2])
     }
 
-    func testParentSinceNestedElsewhereIsDropped() {
+    // Groups nest three levels deep, so S comes back as Q › P › S.
+    func testParentSinceNestedElsewhereBecomesGrandparent() {
         let (terminal, _, t) = makeWindowWithParentNestedInQ()
         makeStale(t)
         terminal.validateRestoredTabGroup(of: t)
+        XCTAssertEqual(t.tabGroupPath, ["Q", "P", "S"])
+    }
+
+    // A fourth level is refused: P is now inside R › Q.
+    func testParentNowTwoLevelsDeepIsDropped() {
+        let (terminal, a, t) = makeWindowWithParentNestedInQ()
+        a.tabGroupGrandparentID = "R"
+        a.tabGroupGrandparentName = "R"
+        put(t, inGroup: "S", parent: "P")
+        terminal.validateRestoredTabGroup(of: t)
         XCTAssertEqual(t.tabGroupID, "S")
-        XCTAssertNil(t.tabGroupParentID, "restoring made a group two levels deep")
+        XCTAssertNil(t.tabGroupParentID, "restoring made a group four levels deep")
     }
 
     func testParentSinceMovedToAnotherWindowIsDropped() {
@@ -118,12 +130,11 @@ final class TabGroupRestoreValidationTests: XCTestCase {
         XCTAssertEqual(tabs[1].tabGroupParentID, "P")
     }
 
-    func testSnapshotParentSinceNestedElsewhereIsDropped() {
+    func testSnapshotParentSinceNestedElsewhereBecomesGrandparent() {
         let (terminal, _, t) = makeWindowWithParentNestedInQ()
         makeStale(t)
         let snapshot = terminal.tabGroupSnapshot(for: t)
         terminal.restoreTabGroupSnapshot(snapshot, for: t)
-        XCTAssertEqual(t.tabGroupID, "S")
-        XCTAssertNil(t.tabGroupParentID, "restoring made a group two levels deep")
+        XCTAssertEqual(t.tabGroupPath, ["Q", "P", "S"])
     }
 }

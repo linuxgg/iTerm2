@@ -55,19 +55,49 @@ class iTermTabGroupOrdering: NSObject {
     // parent's run. With no parents this is exactly canonicalOrder(groupIDs:pinned:).
     // Both passes are idempotent, so the composition is too.
     static func canonicalOrder(groupIDs: [String?], parentIDs: [String?], pinned: [Bool]) -> [Int] {
-        it_assert(groupIDs.count == pinned.count && groupIDs.count == parentIDs.count,
+        return canonicalOrder(groupIDs: groupIDs,
+                              parentIDs: parentIDs,
+                              grandparentIDs: Array(repeating: nil, count: groupIDs.count),
+                              pinned: pinned)
+    }
+
+    // Three-level variant: `grandparentIDs[i]` is the parent of tab i's parent
+    // group. Each tab has a path from its outermost group down to its own group;
+    // pass k compacts by the k-th group on the path, so every group's run is
+    // contiguous inside its parent's run at each level.
+    static func canonicalOrder(groupIDs: [String?],
+                               parentIDs: [String?],
+                               grandparentIDs: [String?],
+                               pinned: [Bool]) -> [Int] {
+        it_assert(groupIDs.count == pinned.count &&
+                  groupIDs.count == parentIDs.count &&
+                  groupIDs.count == grandparentIDs.count,
                   "parallel arrays required")
-        let topLevel: [String?] = groupIDs.indices.map { i in
-            guard groupIDs[i] != nil else {
-                return nil
-            }
-            return parentIDs[i] ?? groupIDs[i]
+        let paths = groupIDs.indices.map { i in
+            iTermTabGroupOrdering.path(group: groupIDs[i], parent: parentIDs[i], grandparent: grandparentIDs[i])
         }
-        // First compact by top-level group, then compact sub-groups within it.
-        let outer = canonicalOrder(groupIDs: topLevel, pinned: pinned)
-        let innerKeys: [String?] = outer.map { i in parentIDs[i] != nil ? groupIDs[i] : nil }
-        let inner = canonicalOrder(groupIDs: innerKeys, pinned: outer.map { pinned[$0] })
-        return inner.map { outer[$0] }
+        var order = Array(groupIDs.indices)
+        for level in 0..<3 {
+            let keys: [String?] = order.map { i in paths[i].count > level ? paths[i][level] : nil }
+            let pass = canonicalOrder(groupIDs: keys, pinned: order.map { pinned[$0] })
+            order = pass.map { order[$0] }
+        }
+        return order
+    }
+
+    // Outermost group first. A parent counts only for a grouped tab and a
+    // grandparent only when there is a parent.
+    static func path(group: String?, parent: String?, grandparent: String?) -> [String] {
+        guard let group else {
+            return []
+        }
+        guard let parent else {
+            return [group]
+        }
+        guard let grandparent else {
+            return [parent, group]
+        }
+        return [grandparent, parent, group]
     }
 
     // ObjC bridge: `groupIDs` elements are NSString group ids or NSNull for
@@ -80,6 +110,17 @@ class iTermTabGroupOrdering: NSObject {
 
     // ObjC bridge for the nested variant. `parentIDs` is parallel to `groupIDs`,
     // NSString or NSNull.
+    @objc(canonicalOrderForGroupIDs:parentIDs:grandparentIDs:pinned:)
+    static func canonicalOrder(groupIDs: [Any],
+                               parentIDs: [Any],
+                               grandparentIDs: [Any],
+                               pinned: [NSNumber]) -> [NSNumber] {
+        return canonicalOrder(groupIDs: groupIDs.map { $0 as? String },
+                              parentIDs: parentIDs.map { $0 as? String },
+                              grandparentIDs: grandparentIDs.map { $0 as? String },
+                              pinned: pinned.map { $0.boolValue }).map { NSNumber(value: $0) }
+    }
+
     @objc(canonicalOrderForGroupIDs:parentIDs:pinned:)
     static func canonicalOrder(groupIDs: [Any], parentIDs: [Any], pinned: [NSNumber]) -> [NSNumber] {
         return canonicalOrder(groupIDs: groupIDs.map { $0 as? String },
